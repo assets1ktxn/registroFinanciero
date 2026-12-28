@@ -598,6 +598,128 @@
     .table-note-add-row-btn:active { transform: scale(0.94); }
     .table-note-add-row-btn i { pointer-events: none; width: 13px !important; height: 13px !important; }
 
+    /* ===== NOTA DE DINERO: deuda o ahorro dentro de Notas Adhesivas =====
+       Misma tarjeta tipo Post-it (.sticky-note) con título, si es deuda o
+       ahorro, el total en grande y un campo para aplicar +$ / -$ ahí mismo. */
+    .sticky-note-money { width: 190px; }
+    .sticky-note-money .sticky-note-resize-handle {
+      width: 21px;
+      height: 21px;
+      right: 1px;
+      bottom: 1px;
+    }
+    .money-note-kind-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      align-self: flex-start;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.16);
+      border: 1px solid rgba(0,0,0,0.18);
+      margin-bottom: 5px;
+    }
+    .money-note-total-label {
+      font-family: var(--item-font, 'Comic Sans MS', 'Segoe Print', cursive, ui-sans-serif, sans-serif);
+      font-size: 11px;
+      opacity: 0.75;
+      line-height: 1.2;
+    }
+    .money-note-total {
+      font-family: var(--item-font, 'Comic Sans MS', 'Segoe Print', cursive, ui-sans-serif, sans-serif);
+      font-size: 25px;
+      font-weight: 700;
+      line-height: 1.15;
+      word-break: break-word;
+      margin-bottom: 7px;
+    }
+    .money-note-apply-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .money-note-apply-input,
+    .money-note-form-input {
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      box-sizing: border-box;
+      background: rgba(255,255,255,0.32);
+      border: 1px dashed rgba(0,0,0,0.35);
+      border-radius: 6px;
+      outline: none;
+      font-family: var(--item-font, 'Comic Sans MS', 'Segoe Print', cursive, ui-sans-serif, sans-serif);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 5px 7px;
+      color: inherit;
+    }
+    .money-note-apply-input::placeholder,
+    .money-note-form-input::placeholder { opacity: 0.55; font-weight: 400; }
+    .money-note-apply-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 27px;
+      height: 27px;
+      padding: 0;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.20);
+      border: 1px solid rgba(0,0,0,0.22);
+      color: inherit;
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .money-note-apply-btn:hover { transform: scale(1.08); background: rgba(0,0,0,0.30); }
+    .money-note-apply-btn:active { transform: scale(0.94); }
+    .money-note-apply-btn i { pointer-events: none; }
+    .money-note-hint {
+      font-size: 9.5px;
+      line-height: 1.35;
+      opacity: 0.72;
+      margin-top: 4px;
+    }
+    .money-note-kind-row {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 6px;
+    }
+    .money-note-kind-btn {
+      flex: 1;
+      padding: 5px 4px;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.10);
+      border: 1px dashed rgba(0,0,0,0.30);
+      color: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      opacity: 0.72;
+      transition: opacity 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+    }
+    .money-note-kind-btn:hover { opacity: 1; transform: translateY(-1px); }
+    .money-note-kind-btn.money-note-kind-active {
+      opacity: 1;
+      background: rgba(0,0,0,0.24);
+      border-style: solid;
+      border-color: rgba(0,0,0,0.50);
+      box-shadow: 0 0 0 2px rgba(255,255,255,0.55);
+    }
+    .money-note-form-label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      opacity: 0.75;
+      margin: 2px 0 3px;
+    }
+
     /* ===== TARJETAS DE CUENTAS: cuadrícula responsiva con reordenamiento por arrastre =====
        #accounts-deck usa la cuadrícula normal de Tailwind (grid-cols-2 en móvil,
        sm:grid-cols-4 en escritorio) para que las tarjetas SIEMPRE se acomoden solas
@@ -3578,6 +3700,9 @@
                 <button id="btn-add-table-note" onclick="window.showAddTableNoteInput()" class="flex items-center justify-center w-6 h-6 bg-[#7000ff]/15 text-[#00f0ff] border border-[#00f0ff]/30 hover:bg-[#7000ff]/25 rounded-lg transition-colors cursor-pointer" title="Añadir nota de tabla">
                   <i data-lucide="table" class="w-3.5 h-3.5"></i>
                 </button>
+                <button id="btn-add-money-note" onclick="window.showAddMoneyNoteInput()" class="flex items-center justify-center w-6 h-6 bg-[#7000ff]/15 text-[#39ff14] border border-[#39ff14]/30 hover:bg-[#7000ff]/25 rounded-lg transition-colors cursor-pointer" title="Añadir nota de dinero (deuda o ahorro)">
+                  <i data-lucide="piggy-bank" class="w-3.5 h-3.5"></i>
+                </button>
                 <button type="button" class="widget-collapse-btn" title="Compactar / expandir" onclick="window.toggleWidgetSection('sticky-notes-section', this)">
                   <i data-lucide="chevron-down" class="widget-collapse-icon"></i>
                 </button>
@@ -5545,6 +5670,8 @@
     let creatingNewNote = false;
     let editingTableNoteId = null; // id de la nota-tabla que se está editando ahora mismo
     let creatingNewTableNote = false; // true mientras se está creando una nota-tabla nueva
+    let editingMoneyNoteId = null; // id de la nota de dinero que se está editando ahora mismo
+    let creatingNewMoneyNote = false; // true mientras se está creando una nota de dinero nueva
     let stickyNoteZCounter = 0; // Define qué nota queda "encima" al arrastrarla/editarla
     
     let currentDate = new Date();
@@ -10706,6 +10833,8 @@
     let taskDraft = { ...DEFAULT_ITEM_STYLE };
     // Borrador de la nota-tabla (título + celdas) que se está creando o editando ahora mismo
     let tableNoteDraft = { ...DEFAULT_ITEM_STYLE, title: '', table: [['']] };
+    // Borrador de la nota de dinero (título + deuda/ahorro + total) en creación o edición
+    let moneyNoteDraft = { ...DEFAULT_ITEM_STYLE, title: '', moneyKind: 'deuda', moneyTotal: '' };
     // Id del elemento de una tarea-lista que se está editando (ícono de lápiz) en el borrador actual
     let editingSubitemId = null;
 
@@ -10780,7 +10909,7 @@
 
     // Actualiza el color/transparencia elegido y refresca solo lo necesario (sin perder el foco del texto)
     function setItemDraft(kind, field, value) {
-      const draft = kind === 'note' ? noteDraft : (kind === 'tablenote' ? tableNoteDraft : taskDraft);
+      const draft = kind === 'note' ? noteDraft : (kind === 'tablenote' ? tableNoteDraft : (kind === 'moneynote' ? moneyNoteDraft : taskDraft));
       let rebuildPicker = true;
       if (field === 'opacity') {
         draft.opacity = parseInt(value, 10) / 100;
@@ -10798,6 +10927,7 @@
       }
       if (kind === 'note') applyNoteDraftUI(rebuildPicker);
       else if (kind === 'tablenote') applyTableNoteDraftUI(rebuildPicker);
+      else if (kind === 'moneynote') applyMoneyNoteDraftUI(rebuildPicker);
       else applyTaskDraftUI(rebuildPicker);
     }
     window.setItemDraft = setItemDraft;
@@ -10856,6 +10986,37 @@
         const pickerContainer = document.getElementById(`table-note-picker-${suffix}`);
         if (pickerContainer) {
           pickerContainer.innerHTML = colorPickerHtml('tablenote', tableNoteDraft.palette, tableNoteDraft.color, tableNoteDraft.opacity, undefined, tableNoteDraft.font);
+          lucide.createIcons();
+        }
+      }
+    }
+
+    // Igual que applyTableNoteDraftUI pero para la nota de dinero que se está creando o editando
+    function applyMoneyNoteDraftUI(rebuildPicker) {
+      const suffix = editingMoneyNoteId ? `edit-${editingMoneyNoteId}` : 'new';
+      const card = document.getElementById(`money-note-card-${suffix}`);
+      if (card) {
+        const visualStyle = buildItemStyle(
+          moneyNoteDraft.palette,
+          moneyNoteDraft.color,
+          moneyNoteDraft.opacity,
+          'note',
+          0,
+          moneyNoteDraft.font
+        );
+        card.style.cssText = visualStyle +
+          `position:${card.style.position || 'absolute'};` +
+          `left:${card.style.left || '0px'};` +
+          `top:${card.style.top || '0px'};` +
+          `z-index:${card.style.zIndex || '1'};` +
+          (card.style.width ? `width:${card.style.width};` : '') +
+          (card.style.height ? `height:${card.style.height};` : '') +
+          (card.style.minHeight ? `min-height:${card.style.minHeight};` : '');
+      }
+      if (rebuildPicker) {
+        const pickerContainer = document.getElementById(`money-note-picker-${suffix}`);
+        if (pickerContainer) {
+          pickerContainer.innerHTML = colorPickerHtml('moneynote', moneyNoteDraft.palette, moneyNoteDraft.color, moneyNoteDraft.opacity, undefined, moneyNoteDraft.font);
           lucide.createIcons();
         }
       }
@@ -11411,6 +11572,14 @@
     // por lo que las notas-tabla (210x240 por defecto) se salían de su casilla y quedaban
     // encimadas con la nota vecina.
     function noteFootprint(note) {
+      // La nota de dinero solo respeta el alto guardado si el usuario la
+      // redimensionó a mano; si no, su alto es el natural de su contenido.
+      if (note.noteType === 'money') {
+        return {
+          w: (typeof note.width === 'number') ? note.width : 190,
+          h: (note.manualSize === true && typeof note.height === 'number') ? note.height : 205
+        };
+      }
       if (typeof note.width === 'number' && typeof note.height === 'number') {
         return { w: note.width, h: note.height };
       }
@@ -11441,7 +11610,7 @@
       if (!container) return;
       container.innerHTML = '';
 
-      if (stickyNotes.length === 0 && !creatingNewNote && !creatingNewTableNote) {
+      if (stickyNotes.length === 0 && !creatingNewNote && !creatingNewTableNote && !creatingNewMoneyNote) {
         container.innerHTML = '<p class="sticky-note-empty-msg">No tienes notas adhesivas. Pulsa "+" para pegar una.</p>';
         container.style.height = '';
         lucide.createIcons();
@@ -11457,10 +11626,12 @@
       const footprints = stickyNotes.map(noteFootprint);
       if (creatingNewNote) footprints.push({ w: NOTE_W, h: NOTE_H });
       if (creatingNewTableNote) footprints.push({ w: 210, h: 240 });
+      if (creatingNewMoneyNote) footprints.push({ w: 190, h: 300 });
       const autoPositions = layoutAutoPositions(footprints, containerWidth);
       let nextAutoIdx = stickyNotes.length;
       const newNotePos = creatingNewNote ? autoPositions[nextAutoIdx++] : null;
       const newTableNotePos = creatingNewTableNote ? autoPositions[nextAutoIdx++] : null;
+      const newMoneyNotePos = creatingNewMoneyNote ? autoPositions[nextAutoIdx++] : null;
 
       stickyNotes.forEach((n, idx) => {
         const rotClass = stickyNoteRotationClass(n.id);
@@ -11529,6 +11700,75 @@
             `;
           }
           return; // ya se renderizó esta nota-tabla; el resto de este forEach es solo para notas de texto
+        }
+
+        // ===== NOTA DE DINERO: deuda o ahorro, se renderiza aparte igual que la nota-tabla =====
+        if (n.noteType === 'money') {
+          const isEditingMoney = editingMoneyNoteId === n.id;
+          const zM = isEditingMoney ? (stickyNoteZCounter + 1) : (typeof n.zIndex === 'number' ? n.zIndex : 0);
+          const posStyleM = `position:absolute; left:${pos.x}px; top:${pos.y}px; z-index:${zM};`;
+
+          if (isEditingMoney) {
+            const wM = Math.max((typeof n.width === 'number') ? n.width : 190, 190);
+            const styleM = buildItemStyle(moneyNoteDraft.palette, moneyNoteDraft.color, moneyNoteDraft.opacity, 'note', 0, moneyNoteDraft.font) + posStyleM + `width:${wM}px; min-height:240px;`;
+            container.innerHTML += `
+              <div id="money-note-card-edit-${n.id}" class="sticky-note sticky-note-money sticky-note-editing ${rotClass}" style="${styleM}">
+                ${moneyNoteFormHtml(`edit-${n.id}`)}
+                <div id="money-note-picker-edit-${n.id}">${colorPickerHtml('moneynote', moneyNoteDraft.palette, moneyNoteDraft.color, moneyNoteDraft.opacity, undefined, moneyNoteDraft.font)}</div>
+                <div class="flex justify-end gap-1 mt-2">
+                  <button onclick="window.saveEditMoneyNote('${n.id}')" class="p-1 hover:opacity-70 transition-opacity flex-shrink-0" title="Guardar">
+                    <i data-lucide="check" class="w-4 h-4"></i>
+                  </button>
+                  <button onclick="window.cancelEditMoneyNote()" class="p-1 hover:opacity-70 transition-opacity flex-shrink-0" title="Cancelar">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <div class="sticky-note-resize-handle" data-resize-for="money-note-card-edit-${n.id}" title="Arrastra para cambiar el tamaño"></div>
+              </div>
+            `;
+          } else {
+            const paletteM = n.palette || 'pastel';
+            const colorM = n.color || STICKY_NOTE_COLORS[idx % STICKY_NOTE_COLORS.length];
+            const opacityM = (typeof n.opacity === 'number') ? n.opacity : 0.75;
+            const fontM = n.font || DEFAULT_FONT;
+            const kindM = n.moneyKind === 'ahorro' ? 'ahorro' : 'deuda';
+            const totalM = (typeof n.moneyTotal === 'number' && isFinite(n.moneyTotal)) ? Math.max(0, n.moneyTotal) : 0;
+            const sizeStyleM = (n.manualSize === true && typeof n.width === 'number' && typeof n.height === 'number')
+              ? `width:${n.width}px; height:${n.height}px;`
+              : ((typeof n.width === 'number') ? `width:${n.width}px;` : '');
+            const styleM = buildItemStyle(paletteM, colorM, opacityM, 'note', 0, fontM) + posStyleM + sizeStyleM;
+            const totalLabelM = kindM === 'ahorro'
+              ? 'Llevas ahorrado'
+              : (totalM <= 0 ? '¡Deuda pagada!' : 'Te falta pagar');
+            const hintM = kindM === 'ahorro'
+              ? '+$ suma a tu ahorro · -$ lo resta'
+              : '+$ abona y baja la deuda · -$ la aumenta';
+            container.innerHTML += `
+              <div id="money-note-card-${n.id}" class="sticky-note sticky-note-money ${rotClass}" data-note-id="${n.id}" style="${styleM}">
+                <div class="sticky-note-table-title">${escapeHtml(n.title || 'Sin título')}</div>
+                <span class="money-note-kind-badge"><i data-lucide="${kindM === 'ahorro' ? 'piggy-bank' : 'hand-coins'}" class="w-3 h-3"></i>${kindM === 'ahorro' ? 'Ahorro' : 'Deuda'}</span>
+                <div class="money-note-total-label">${totalLabelM}</div>
+                <div class="money-note-total">${formatCurrency(totalM)}</div>
+                <div class="money-note-apply-row">
+                  <input type="text" id="money-note-apply-input-${n.id}" placeholder="+$500 o -$200" autocomplete="off" class="money-note-apply-input" onkeydown="if(event.key==='Enter'){event.preventDefault();window.applyMoneyNote('${n.id}');}" />
+                  <button type="button" onclick="window.applyMoneyNote('${n.id}')" class="money-note-apply-btn" title="Aplicar" aria-label="Aplicar cantidad">
+                    <i data-lucide="check" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <div class="money-note-hint">${hintM}</div>
+                <div class="sticky-note-actions">
+                  <button type="button" onclick="window.startEditMoneyNote('${n.id}')" title="Editar nota de dinero" aria-label="Editar nota de dinero">
+                    <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button type="button" onclick="window.deleteNote('${n.id}')" title="Eliminar nota" aria-label="Eliminar nota">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+                <div class="sticky-note-resize-handle" data-resize-for="money-note-card-${n.id}" title="Redimensionar nota" aria-label="Redimensionar nota"></div>
+              </div>
+            `;
+          }
+          return; // ya se renderizó esta nota de dinero; el resto es solo para notas de texto
         }
 
         const isEditingThis = editingNoteId === n.id;
@@ -11634,6 +11874,27 @@
         `;
       }
 
+      if (creatingNewMoneyNote) {
+        const pos = newMoneyNotePos;
+        const style = buildItemStyle(moneyNoteDraft.palette, moneyNoteDraft.color, moneyNoteDraft.opacity, 'note', 0, moneyNoteDraft.font) +
+          `position:absolute; left:${pos.x}px; top:${pos.y}px; z-index:${stickyNoteZCounter + 1}; width:190px; min-height:240px;`;
+        container.innerHTML += `
+          <div id="money-note-card-new" class="sticky-note sticky-note-money sticky-note-editing sticky-note-rot-1" style="${style}">
+            ${moneyNoteFormHtml('new')}
+            <div id="money-note-picker-new">${colorPickerHtml('moneynote', moneyNoteDraft.palette, moneyNoteDraft.color, moneyNoteDraft.opacity, undefined, moneyNoteDraft.font)}</div>
+            <div class="flex justify-end gap-1 mt-2">
+              <button onclick="window.saveNewMoneyNote()" class="p-1 hover:opacity-70 transition-opacity flex-shrink-0" title="Guardar">
+                <i data-lucide="check" class="w-4 h-4"></i>
+              </button>
+              <button onclick="window.cancelAddMoneyNote()" class="p-1 hover:opacity-70 transition-opacity flex-shrink-0" title="Cancelar">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="sticky-note-resize-handle" data-resize-for="money-note-card-new" title="Arrastra para cambiar el tamaño"></div>
+          </div>
+        `;
+      }
+
       lucide.createIcons();
 
       // El contenedor es un lienzo absoluto (sin alto propio), así que su alto se calcula
@@ -11684,6 +11945,25 @@
           input.focus();
           input.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') { e.preventDefault(); cancelAddTableNote(); }
+          });
+        }
+      }
+
+      if (editingMoneyNoteId) {
+        const input = document.getElementById(`money-note-title-input-edit-${editingMoneyNoteId}`);
+        if (input) {
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { e.preventDefault(); cancelEditMoneyNote(); }
+          });
+        }
+      }
+
+      if (creatingNewMoneyNote) {
+        const input = document.getElementById('money-note-title-input-new');
+        if (input) {
+          input.focus();
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { e.preventDefault(); cancelAddMoneyNote(); }
           });
         }
       }
@@ -11772,6 +12052,7 @@
           const rect = card.getBoundingClientRect();
           const isTable = card.classList.contains('sticky-note-table');
           let minW = MIN_W, minH = MIN_H;
+          if (card.classList.contains('sticky-note-money')) { minW = 170; minH = 190; }
           if (isTable) {
             const table = card.querySelector('.sticky-note-table-el');
             const rows = table ? table.querySelectorAll('tr').length : 1;
@@ -12138,6 +12419,205 @@
       }
     }
     window.saveEditTableNote = saveEditTableNote;
+
+    // ===== NOTA DE DINERO: deuda o ahorro dentro de Notas Adhesivas =====
+    // Reutiliza la misma colección de Firestore ('stickyNotes'), el mismo selector de
+    // color/transparencia/tipografía y el mismo arrastre/redimensionado que las demás
+    // notas; solo cambia el contenido mediante el campo noteType:'money', con
+    // moneyKind ('deuda' o 'ahorro') y moneyTotal (el total actual).
+    // Al aplicar una cantidad en la propia notita:
+    //   Deuda:  +$500 abona y BAJA la deuda;  -$200 la AUMENTA.
+    //   Ahorro: +$500 SUMA al ahorro;         -$200 lo RESTA.
+    // El total nunca baja de $0.
+
+    // Lee una cantidad escrita como "+$1,000.50", "-$200", "+500" o "500".
+    // Regresa el número con su signo (sin signo se entiende +), o null si no es válida.
+    function parseMoneyNoteAmount(value) {
+      let txt = String(value == null ? '' : value).trim().replace(/\u2212/g, '-').replace(/[$\s]/g, '');
+      if (!txt) return null;
+      let sign = 1;
+      if (txt.startsWith('+')) { txt = txt.slice(1); }
+      else if (txt.startsWith('-')) { sign = -1; txt = txt.slice(1); }
+      if (!/^[0-9][0-9.,]*$/.test(txt)) return null;
+      if (txt.includes(',') && txt.includes('.')) {
+        // El último separador es el decimal: "1,000.50" o "1.000,50"
+        if (txt.lastIndexOf(',') > txt.lastIndexOf('.')) txt = txt.replace(/\./g, '').replace(',', '.');
+        else txt = txt.replace(/,/g, '');
+      } else if (txt.includes(',')) {
+        // "1,000" son miles; "500,50" son centavos
+        txt = /^\d{1,3}(,\d{3})+$/.test(txt) ? txt.replace(/,/g, '') : txt.replace(',', '.');
+      }
+      const amount = Number(txt);
+      if (!isFinite(amount)) return null;
+      return sign * Math.round(amount * 100) / 100;
+    }
+
+    // Texto legible de la nota de dinero, para la papelera y las búsquedas de Kia
+    function moneyNoteText(title, moneyKind, moneyTotal) {
+      return `${moneyKind === 'ahorro' ? 'Ahorro' : 'Deuda'}: ${title || 'Sin título'} — ${formatCurrency(moneyTotal)}`;
+    }
+
+    // Formulario de creación/edición: título, deuda o ahorro, y el total
+    function moneyNoteFormHtml(suffix) {
+      const kind = moneyNoteDraft.moneyKind === 'ahorro' ? 'ahorro' : 'deuda';
+      return `
+        <label class="money-note-form-label" for="money-note-title-input-${suffix}">Título</label>
+        <input type="text" id="money-note-title-input-${suffix}" maxlength="60" placeholder="Ej. Tarjeta, Viaje..." value="${escapeHtml(moneyNoteDraft.title)}" class="sticky-note-table-title-input" />
+        <label class="money-note-form-label">¿Es deuda o ahorro?</label>
+        <div class="money-note-kind-row">
+          <button type="button" data-money-kind="deuda" onclick="window.setMoneyNoteKind('deuda', this)" class="money-note-kind-btn ${kind === 'deuda' ? 'money-note-kind-active' : ''}">Deuda</button>
+          <button type="button" data-money-kind="ahorro" onclick="window.setMoneyNoteKind('ahorro', this)" class="money-note-kind-btn ${kind === 'ahorro' ? 'money-note-kind-active' : ''}">Ahorro</button>
+        </div>
+        <label class="money-note-form-label" for="money-note-total-input-${suffix}">Total</label>
+        <input type="text" id="money-note-total-input-${suffix}" placeholder="$0.00" autocomplete="off" value="${escapeHtml(moneyNoteDraft.moneyTotal)}" class="money-note-form-input" />
+        <div class="money-note-hint">Ya guardada, en la notita pones +$ o -$ y se calcula sola.</div>
+      `;
+    }
+
+    // Cambia deuda/ahorro en el borrador sin redibujar la tarjeta,
+    // para no perder el título ni el total que ya se estén escribiendo
+    function setMoneyNoteKind(kind, btn) {
+      moneyNoteDraft.moneyKind = kind === 'ahorro' ? 'ahorro' : 'deuda';
+      const card = btn ? btn.closest('.sticky-note-money') : null;
+      if (card) {
+        card.querySelectorAll('[data-money-kind]').forEach(b => {
+          b.classList.toggle('money-note-kind-active', b.getAttribute('data-money-kind') === moneyNoteDraft.moneyKind);
+        });
+      }
+    }
+    window.setMoneyNoteKind = setMoneyNoteKind;
+
+    function showAddMoneyNoteInput() {
+      creatingNewMoneyNote = true;
+      editingMoneyNoteId = null;
+      moneyNoteDraft = { ...DEFAULT_ITEM_STYLE, title: '', moneyKind: 'deuda', moneyTotal: '' };
+      renderStickyNotes();
+    }
+    window.showAddMoneyNoteInput = showAddMoneyNoteInput;
+
+    function cancelAddMoneyNote() {
+      creatingNewMoneyNote = false;
+      renderStickyNotes();
+    }
+    window.cancelAddMoneyNote = cancelAddMoneyNote;
+
+    // Lee y valida título + total del formulario; si falta algo, enfoca ese campo
+    function readMoneyNoteForm(suffix) {
+      const titleInput = document.getElementById(`money-note-title-input-${suffix}`);
+      const totalInput = document.getElementById(`money-note-total-input-${suffix}`);
+      const title = titleInput ? titleInput.value.trim() : '';
+      if (!title) { if (titleInput) titleInput.focus(); return null; }
+      const total = parseMoneyNoteAmount(totalInput ? totalInput.value : '');
+      if (total === null || total < 0) { if (totalInput) { totalInput.focus(); totalInput.select(); } return null; }
+      return { title, moneyKind: moneyNoteDraft.moneyKind === 'ahorro' ? 'ahorro' : 'deuda', moneyTotal: total };
+    }
+
+    async function saveNewMoneyNote() {
+      const form = readMoneyNoteForm('new');
+      if (!form) return;
+      const card = document.getElementById('money-note-card-new');
+      const newNoteData = {
+        noteType: 'money',
+        title: form.title,
+        text: moneyNoteText(form.title, form.moneyKind, form.moneyTotal),
+        moneyKind: form.moneyKind,
+        moneyTotal: form.moneyTotal,
+        palette: moneyNoteDraft.palette,
+        color: moneyNoteDraft.color,
+        opacity: moneyNoteDraft.opacity,
+        font: moneyNoteDraft.font,
+        createdAt: new Date().toISOString()
+      };
+      if (card) newNoteData.width = Math.round(card.offsetWidth);
+      creatingNewMoneyNote = false;
+      renderStickyNotes();
+      try {
+        await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'stickyNotes'), newNoteData);
+      } catch (error) {
+        console.error("Error al guardar la nota de dinero:", error);
+      }
+    }
+    window.saveNewMoneyNote = saveNewMoneyNote;
+
+    function startEditMoneyNote(id) {
+      const idx = stickyNotes.findIndex(x => x.id === id);
+      const n = idx >= 0 ? stickyNotes[idx] : null;
+      moneyNoteDraft = {
+        palette: (n && n.palette) || 'pastel',
+        color: (n && n.color) || STICKY_NOTE_COLORS[(idx >= 0 ? idx : 0) % STICKY_NOTE_COLORS.length],
+        opacity: (n && typeof n.opacity === 'number') ? n.opacity : 0.75,
+        font: (n && n.font) || DEFAULT_FONT,
+        title: (n && n.title) || '',
+        moneyKind: (n && n.moneyKind === 'ahorro') ? 'ahorro' : 'deuda',
+        moneyTotal: (n && typeof n.moneyTotal === 'number') ? String(n.moneyTotal) : ''
+      };
+      creatingNewMoneyNote = false;
+      editingMoneyNoteId = id;
+      renderStickyNotes();
+    }
+    window.startEditMoneyNote = startEditMoneyNote;
+
+    function cancelEditMoneyNote() {
+      editingMoneyNoteId = null;
+      renderStickyNotes();
+    }
+    window.cancelEditMoneyNote = cancelEditMoneyNote;
+
+    async function saveEditMoneyNote(id) {
+      const form = readMoneyNoteForm(`edit-${id}`);
+      if (!form) return;
+      const card = document.getElementById(`money-note-card-edit-${id}`);
+      const updateData = {
+        title: form.title,
+        text: moneyNoteText(form.title, form.moneyKind, form.moneyTotal),
+        moneyKind: form.moneyKind,
+        moneyTotal: form.moneyTotal,
+        palette: moneyNoteDraft.palette,
+        color: moneyNoteDraft.color,
+        opacity: moneyNoteDraft.opacity,
+        font: moneyNoteDraft.font
+      };
+      if (card) updateData.width = Math.round(card.offsetWidth);
+      editingMoneyNoteId = null;
+      renderStickyNotes();
+      try {
+        await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'stickyNotes', id), updateData);
+      } catch (error) {
+        console.error("Error al actualizar la nota de dinero:", error);
+      }
+    }
+    window.saveEditMoneyNote = saveEditMoneyNote;
+
+    // Aplica la cantidad escrita en la propia notita (+$ / -$) y guarda el nuevo total
+    async function applyMoneyNote(id) {
+      const note = stickyNotes.find(x => x.id === id);
+      const input = document.getElementById(`money-note-apply-input-${id}`);
+      if (!note || !input) return;
+      const amount = parseMoneyNoteAmount(input.value);
+      if (amount === null || amount === 0) { input.focus(); input.select(); return; }
+      const kind = note.moneyKind === 'ahorro' ? 'ahorro' : 'deuda';
+      const currentTotal = (typeof note.moneyTotal === 'number' && isFinite(note.moneyTotal)) ? Math.max(0, note.moneyTotal) : 0;
+      // Deuda: +$ abona y baja, -$ aumenta. Ahorro: +$ suma, -$ resta.
+      const delta = kind === 'deuda' ? -amount : amount;
+      const newTotal = Math.max(0, Math.round((currentTotal + delta) * 100) / 100);
+      const newText = moneyNoteText(note.title, kind, newTotal);
+      // Se refleja al instante en pantalla y luego se guarda en Firestore
+      note.moneyTotal = newTotal;
+      note.text = newText;
+      renderStickyNotes();
+      try {
+        await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'stickyNotes', id), {
+          moneyTotal: newTotal,
+          text: newText
+        });
+      } catch (error) {
+        console.error("Error al aplicar la cantidad en la nota de dinero:", error);
+        note.moneyTotal = currentTotal;
+        note.text = moneyNoteText(note.title, kind, currentTotal);
+        renderStickyNotes();
+      }
+    }
+    window.applyMoneyNote = applyMoneyNote;
 
     // Guarda una nota adhesiva creada desde el cuadro de texto de la mascota (Kia).
     // Reutiliza exactamente la misma colección de Firestore que las notas normales,
