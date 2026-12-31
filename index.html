@@ -21415,6 +21415,7 @@
       .chess3d-piece { transform: rotateX(-24deg) translateY(-10%); transition: none; }
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <!-- ===== MINIJUEGOS MENTALES: ajedrez 3D, memorama, gato, sudoku, secuencia y cálculo (100% offline) ===== -->
   <script>
   (function () {
@@ -21802,8 +21803,342 @@
       });
       return { byWhite: capturedByWhite, byBlack: capturedByBlack };
     }
+    /* ===== Ajedrez 3D real (WebGL) estilo Chess Titans ===== */
+    var chessGL = null;
+    function chessWoodTexture() {
+      var canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 512;
+      var ctx = canvas.getContext('2d');
+      var grad = ctx.createLinearGradient(0, 0, 512, 512);
+      grad.addColorStop(0, '#8a5426'); grad.addColorStop(.5, '#6b3d18'); grad.addColorStop(1, '#4a2810');
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 512);
+      for (var i = 0; i < 90; i++) {
+        ctx.strokeStyle = 'rgba(' + (40 + Math.random() * 60) + ',22,8,' + (0.12 + Math.random() * 0.25) + ')';
+        ctx.lineWidth = 1 + Math.random() * 3;
+        ctx.beginPath();
+        var y = Math.random() * 512;
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(170, y + Math.random() * 14 - 7, 340, y + Math.random() * 14 - 7, 512, y);
+        ctx.stroke();
+      }
+      var texture = new THREE.CanvasTexture(canvas);
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      return texture;
+    }
+    function chessMarbleTexture(base, vein) {
+      var canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 256;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = base; ctx.fillRect(0, 0, 256, 256);
+      for (var i = 0; i < 46; i++) {
+        ctx.strokeStyle = vein;
+        ctx.globalAlpha = 0.05 + Math.random() * 0.16;
+        ctx.lineWidth = 1 + Math.random() * 5;
+        ctx.beginPath();
+        var y = Math.random() * 256;
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(85, y + Math.random() * 30 - 15, 170, y + Math.random() * 30 - 15, 256, y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      return new THREE.CanvasTexture(canvas);
+    }
+    function chessLathe(points, material) {
+      var vectors = points.map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+      var geometry = new THREE.LatheGeometry(vectors, 40);
+      var mesh = new THREE.Mesh(geometry, material);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      return mesh;
+    }
+    function chessPieceMesh(type, color) {
+      var material = color === 'w'
+        ? new THREE.MeshPhysicalMaterial({ color: 0xf4f6fa, roughness: 0.28, metalness: 0.05, clearcoat: 0.7, clearcoatRoughness: 0.25 })
+        : new THREE.MeshPhysicalMaterial({ color: 0x171d2b, roughness: 0.32, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.2 });
+      var group = new THREE.Group();
+      var base = [[0, 0], [0.34, 0], [0.36, 0.07], [0.30, 0.13], [0.26, 0.18]];
+      var profiles = {
+        p: base.concat([[0.20, 0.30], [0.17, 0.44], [0.23, 0.50], [0.23, 0.56], [0.15, 0.60]]),
+        r: base.concat([[0.27, 0.34], [0.25, 0.62], [0.31, 0.68], [0.31, 0.78]]),
+        b: base.concat([[0.20, 0.36], [0.16, 0.58], [0.24, 0.66], [0.24, 0.72], [0.13, 0.78]]),
+        q: base.concat([[0.21, 0.40], [0.16, 0.72], [0.25, 0.84], [0.27, 0.94], [0.18, 1.02]]),
+        k: base.concat([[0.22, 0.42], [0.17, 0.78], [0.26, 0.90], [0.27, 1.02], [0.17, 1.10]])
+      };
+      if (type === 'n') {
+        group.add(chessLathe(base.concat([[0.27, 0.30], [0.30, 0.38]]), material));
+        var shape = new THREE.Shape();
+        shape.moveTo(-0.24, 0.34);
+        shape.quadraticCurveTo(-0.34, 0.58, -0.20, 0.78);
+        shape.lineTo(-0.02, 1.02);
+        shape.lineTo(-0.10, 1.16);
+        shape.lineTo(0.10, 1.06);
+        shape.quadraticCurveTo(0.30, 1.02, 0.34, 0.82);
+        shape.quadraticCurveTo(0.36, 0.58, 0.30, 0.34);
+        shape.lineTo(-0.24, 0.34);
+        var geometry = new THREE.ExtrudeGeometry(shape, {
+          depth: 0.30, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3, curveSegments: 18
+        });
+        geometry.translate(0, 0, -0.15);
+        var head = new THREE.Mesh(geometry, material);
+        head.castShadow = true; head.receiveShadow = true;
+        group.add(head);
+        var eye = new THREE.Mesh(
+          new THREE.SphereGeometry(0.035, 12, 12),
+          new THREE.MeshStandardMaterial({ color: color === 'w' ? 0x333a4d : 0x9fb0d0, roughness: 0.4 })
+        );
+        eye.position.set(0.05, 0.94, 0.20);
+        group.add(eye);
+        var eye2 = eye.clone(); eye2.position.z = -0.20; group.add(eye2);
+      } else {
+        group.add(chessLathe(profiles[type], material));
+        if (type === 'p') {
+          var ball = new THREE.Mesh(new THREE.SphereGeometry(0.19, 28, 22), material);
+          ball.position.y = 0.76; ball.castShadow = true; group.add(ball);
+        } else if (type === 'r') {
+          for (var i = 0; i < 4; i++) {
+            var angle = i * Math.PI / 2 + Math.PI / 4;
+            var merlon = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.18, 0.20), material);
+            merlon.position.set(Math.cos(angle) * 0.20, 0.87, Math.sin(angle) * 0.20);
+            merlon.castShadow = true; group.add(merlon);
+          }
+          var rim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.10, 36), material);
+          rim.position.y = 0.80; rim.castShadow = true; group.add(rim);
+        } else if (type === 'b') {
+          var mitre = new THREE.Mesh(new THREE.SphereGeometry(0.22, 28, 22), material);
+          mitre.scale.set(1, 1.45, 1); mitre.position.y = 0.98; mitre.castShadow = true; group.add(mitre);
+          var tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), material);
+          tip.position.y = 1.32; tip.castShadow = true; group.add(tip);
+        } else if (type === 'q') {
+          for (var j = 0; j < 8; j++) {
+            var a = j * Math.PI / 4;
+            var point = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.24, 12), material);
+            point.position.set(Math.cos(a) * 0.20, 1.13, Math.sin(a) * 0.20);
+            point.castShadow = true; group.add(point);
+            var orb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), material);
+            orb.position.set(Math.cos(a) * 0.20, 1.27, Math.sin(a) * 0.20);
+            group.add(orb);
+          }
+          var crownBall = new THREE.Mesh(new THREE.SphereGeometry(0.10, 18, 14), material);
+          crownBall.position.y = 1.16; crownBall.castShadow = true; group.add(crownBall);
+        } else if (type === 'k') {
+          var dome = new THREE.Mesh(new THREE.SphereGeometry(0.21, 28, 20), material);
+          dome.scale.set(1, 1.2, 1); dome.position.y = 1.16; dome.castShadow = true; group.add(dome);
+          var crossV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.30, 0.07), material);
+          crossV.position.y = 1.52; crossV.castShadow = true; group.add(crossV);
+          var crossH = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.07), material);
+          crossH.position.y = 1.54; crossH.castShadow = true; group.add(crossH);
+        }
+      }
+      group.traverse(function (child) { child.userData.pieceGroup = group; });
+      return group;
+    }
+    function chessSquarePos(r, c) {
+      return { x: c - 3.5, z: r - 3.5 };
+    }
+    function initChessGL(container) {
+      var renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+      renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;border-radius:14px;touch-action:manipulation;';
+      var scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x2a1709);
+      var camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+      scene.add(new THREE.AmbientLight(0xfff2dd, 0.55));
+      var sun = new THREE.DirectionalLight(0xffffff, 1.15);
+      sun.position.set(5, 11, 6);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.camera.left = -8; sun.shadow.camera.right = 8;
+      sun.shadow.camera.top = 8; sun.shadow.camera.bottom = -8;
+      scene.add(sun);
+      var fill = new THREE.PointLight(0xffe0b3, 0.45, 30);
+      fill.position.set(-6, 6, 7);
+      scene.add(fill);
+      var wood = chessWoodTexture();
+      var table = new THREE.Mesh(
+        new THREE.BoxGeometry(15, 0.5, 15),
+        new THREE.MeshStandardMaterial({ map: wood, roughness: 0.55 })
+      );
+      table.position.y = -0.55; table.receiveShadow = true;
+      scene.add(table);
+      var frame = new THREE.Mesh(
+        new THREE.BoxGeometry(9.7, 0.42, 9.7),
+        new THREE.MeshStandardMaterial({ map: wood, roughness: 0.42 })
+      );
+      frame.position.y = -0.21; frame.receiveShadow = true; frame.castShadow = true;
+      scene.add(frame);
+      var lightMat = new THREE.MeshPhysicalMaterial({
+        map: chessMarbleTexture('#f3e5c3', '#a07d46'), roughness: 0.22, clearcoat: 0.65
+      });
+      var darkMat = new THREE.MeshPhysicalMaterial({
+        map: chessMarbleTexture('#0e3530', '#000000'), roughness: 0.2, clearcoat: 0.75
+      });
+      var squares = [];
+      var squareGeo = new THREE.BoxGeometry(1, 0.16, 1);
+      for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+        var square = new THREE.Mesh(squareGeo, (r + c) % 2 === 0 ? lightMat : darkMat);
+        var pos = chessSquarePos(r, c);
+        square.position.set(pos.x, 0.08, pos.z);
+        square.receiveShadow = true;
+        square.userData.r = r; square.userData.c = c;
+        scene.add(square);
+        squares.push(square);
+      }
+      var piecesGroup = new THREE.Group();
+      scene.add(piecesGroup);
+      var marksGroup = new THREE.Group();
+      scene.add(marksGroup);
+      chessGL = {
+        renderer: renderer, scene: scene, camera: camera, container: container,
+        squares: squares, piecesGroup: piecesGroup, marksGroup: marksGroup,
+        pieceMeshes: {}, raycaster: new THREE.Raycaster(), animating: null
+      };
+      renderer.domElement.addEventListener('pointerdown', function (event) {
+        var rect = renderer.domElement.getBoundingClientRect();
+        var pointer = new THREE.Vector2(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          -((event.clientY - rect.top) / rect.height) * 2 + 1
+        );
+        chessGL.raycaster.setFromCamera(pointer, camera);
+        var targets = squares.slice();
+        Object.keys(chessGL.pieceMeshes).forEach(function (key) {
+          chessGL.pieceMeshes[key].traverse(function (child) {
+            if (child.isMesh) targets.push(child);
+          });
+        });
+        var hits = chessGL.raycaster.intersectObjects(targets, false);
+        if (!hits.length) return;
+        var hit = hits[0].object;
+        var group = hit.userData.pieceGroup;
+        if (group && group.userData.r != null) chessTap(group.userData.r, group.userData.c);
+        else if (hit.userData.r != null) chessTap(hit.userData.r, hit.userData.c);
+      });
+      function resize() {
+        var width = container.clientWidth || 340;
+        var height = container.clientHeight || width;
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+      }
+      chessGL.resize = resize;
+      resize();
+      (function loop() {
+        requestAnimationFrame(loop);
+        if (!document.body.contains(container)) return;
+        if (chessGL.animating) {
+          var a = chessGL.animating;
+          var t = Math.min(1, (performance.now() - a.start) / a.duration);
+          var ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+          a.mesh.position.x = a.from.x + (a.to.x - a.from.x) * ease;
+          a.mesh.position.z = a.from.z + (a.to.z - a.from.z) * ease;
+          a.mesh.position.y = Math.sin(t * Math.PI) * 0.85;
+          if (t >= 1) {
+            var done = a.done;
+            chessGL.animating = null;
+            a.mesh.position.y = 0.16;
+            if (done) done();
+          }
+        }
+        renderer.render(scene, camera);
+      })();
+      return chessGL;
+    }
+    function updateChessGL() {
+      if (!chessGL) return;
+      var side = chess.flipped ? -1 : 1;
+      chessGL.camera.position.set(0, 10.5, 10.8 * side);
+      chessGL.camera.lookAt(0, 0, 0.4 * side);
+      chessGL.resize();
+      while (chessGL.piecesGroup.children.length) {
+        chessGL.piecesGroup.remove(chessGL.piecesGroup.children[0]);
+      }
+      while (chessGL.marksGroup.children.length) {
+        chessGL.marksGroup.remove(chessGL.marksGroup.children[0]);
+      }
+      chessGL.pieceMeshes = {};
+      for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+        var piece = chess.board[r][c];
+        if (!piece) continue;
+        var mesh = chessPieceMesh(piece.t, piece.c);
+        var pos = chessSquarePos(r, c);
+        mesh.position.set(pos.x, 0.16, pos.z);
+        mesh.rotation.y = piece.c === 'w' ? Math.PI : 0;
+        if (piece.t === 'n') mesh.rotation.y = piece.c === 'w' ? Math.PI / 2 : -Math.PI / 2;
+        mesh.userData.r = r; mesh.userData.c = c;
+        mesh.traverse(function (child) { child.userData.pieceGroup = mesh; });
+        chessGL.piecesGroup.add(mesh);
+        chessGL.pieceMeshes[r + ',' + c] = mesh;
+      }
+      function marker(r, c, color, brackets) {
+        var pos = chessSquarePos(r, c);
+        if (brackets) {
+          var mat = new THREE.MeshBasicMaterial({ color: color });
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (corner) {
+            var h = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.05, 0.07), mat);
+            h.position.set(pos.x + corner[0] * 0.34, 0.20, pos.z + corner[1] * 0.46);
+            chessGL.marksGroup.add(h);
+            var v = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.30), mat);
+            v.position.set(pos.x + corner[0] * 0.46, 0.20, pos.z + corner[1] * 0.34);
+            chessGL.marksGroup.add(v);
+          });
+        } else {
+          var dot = new THREE.Mesh(
+            new THREE.SphereGeometry(0.13, 18, 14),
+            new THREE.MeshBasicMaterial({ color: color })
+          );
+          dot.scale.y = 0.45;
+          dot.position.set(pos.x, 0.22, pos.z);
+          chessGL.marksGroup.add(dot);
+        }
+      }
+      if (chess.lastMove) {
+        marker(chess.lastMove.from[0], chess.lastMove.from[1], 0xe8c96a, false);
+        marker(chess.lastMove.to[0], chess.lastMove.to[1], 0xe8c96a, true);
+      }
+      if (chess.selected) marker(chess.selected[0], chess.selected[1], 0xfaff00, true);
+      chess.legal.forEach(function (move) {
+        marker(move.to[0], move.to[1], 0x39ff14, !!chess.board[move.to[0]][move.to[1]]);
+      });
+      if (inCheck(chess, chess.turn)) {
+        var king = findKing(chess, chess.turn);
+        if (king) marker(king[0], king[1], 0xff007f, true);
+      }
+    }
     function renderChess() {
       clearBoard();
+      if (window.THREE) {
+        var capturedGL = chessCaptured();
+        function capturedRowGL(label, pieces, color) {
+          var row = el('div', 'chess-captured');
+          row.appendChild(el('span', 'chess-captured-label', label));
+          if (!pieces.length) row.appendChild(el('span', '', '—'));
+          pieces.forEach(function (type) {
+            var holder = el('span');
+            holder.innerHTML = chessPieceSvg(type, color);
+            row.appendChild(holder);
+          });
+          return row;
+        }
+        boardEl.appendChild(capturedRowGL('⚫ Capturó el negro:', capturedGL.byBlack, 'w'));
+        var glContainer = el('div');
+        glContainer.style.cssText = 'width:100%;aspect-ratio:1/0.92;max-height:72vh;border-radius:14px;overflow:hidden;box-shadow:0 24px 50px rgba(0,0,0,.6);';
+        boardEl.appendChild(glContainer);
+        boardEl.appendChild(capturedRowGL('⚪ Capturó el blanco:', capturedGL.byWhite, 'b'));
+        try {
+          initChessGL(glContainer);
+          updateChessGL();
+        } catch (e) {
+          glContainer.textContent = 'No se pudo iniciar el 3D en este dispositivo.';
+        }
+        setStatus(chessStatus());
+        setScore(chess.mode === 'local'
+          ? '1 vs 1 en este dispositivo: cada quien mueve sus piezas · coronación automática a dama'
+          : 'Toca una pieza blanca y luego su destino · coronación automática a dama');
+        renderChessControls();
+        return;
+      }
       var scene = el('div', 'chess3d-scene');
       var grid = el('div', 'chess3d-board');
       var legalTargets = {};
@@ -21862,6 +22197,9 @@
       setScore(chess.mode === 'local'
         ? '1 vs 1 en este dispositivo: cada quien mueve sus piezas · coronación automática a dama'
         : 'Toca una pieza blanca y luego su destino · coronación automática a dama');
+      renderChessControls();
+    }
+    function renderChessControls() {
       controlsEl.appendChild(btn('🤖 Vs computadora', function () {
         chess.mode = 'ai'; chess.selected = null; chess.legal = [];
         chessSave(); renderChess();
@@ -21913,6 +22251,24 @@
     }
     var chessAnimating = false;
     function chessDoMove(move) {
+      if (window.THREE && chessGL && !chessAnimating &&
+          !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        var mesh = chessGL.pieceMeshes[move.from[0] + ',' + move.from[1]];
+        if (mesh) {
+          chessAnimating = true;
+          var fromPos = chessSquarePos(move.from[0], move.from[1]);
+          var toPos = chessSquarePos(move.to[0], move.to[1]);
+          chessGL.animating = {
+            mesh: mesh, from: fromPos, to: toPos,
+            start: performance.now(), duration: 620,
+            done: function () {
+              chessAnimating = false;
+              chessApplyMove(move);
+            }
+          };
+          return;
+        }
+      }
       // Animación 3D: la pieza vuela de su casilla a la destino antes de aplicar.
       var fromSquare = boardEl.querySelector('[data-r="' + move.from[0] + '"][data-c="' + move.from[1] + '"]');
       var toSquare = boardEl.querySelector('[data-r="' + move.to[0] + '"][data-c="' + move.to[1] + '"]');
