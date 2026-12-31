@@ -64,6 +64,49 @@
       transition: background-color 0.3s ease, color 0.3s ease;
     }
 
+    /* Mini indicador de conexión / sincronización (encabezado) */
+    .connection-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(0,0,0,0.28);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: none;
+      color: #d1d5db;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .connection-indicator-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #9ca3af;
+      flex-shrink: 0;
+    }
+    .connection-indicator.is-online .connection-indicator-dot {
+      background: #22c55e;
+      box-shadow: 0 0 7px rgba(34,197,94,0.85);
+    }
+    .connection-indicator.is-syncing .connection-indicator-dot {
+      background: #f59e0b;
+      box-shadow: 0 0 7px rgba(245,158,11,0.85);
+      animation: connection-indicator-pulse 1s ease-in-out infinite;
+    }
+    .connection-indicator.is-offline .connection-indicator-dot,
+    .connection-indicator.is-error .connection-indicator-dot {
+      background: #ef4444;
+      box-shadow: 0 0 7px rgba(239,68,68,0.85);
+    }
+    @keyframes connection-indicator-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.78); }
+    }
+
     /* Animaciones Generales Fluidas (NUEVO) */
     @keyframes fadeInUp {
       from { opacity: 0; transform: translateY(30px); }
@@ -3494,7 +3537,13 @@
           <h1 id="main-title-text" class="text-2xl md:text-3xl font-extrabold bg-gradient-to-r from-[#00f0ff] via-[#ff007f] to-[#7000ff] bg-clip-text text-transparent">
             Cuentas Personales
           </h1>
-          <p class="text-gray-400 text-xs tracking-wider uppercase font-semibold">Dashboard Patrimonial</p>
+          <p class="text-gray-400 text-xs tracking-wider uppercase font-semibold flex items-center gap-2 flex-wrap">
+            <span>Dashboard Patrimonial</span>
+            <span id="connection-indicator" class="connection-indicator" role="status" aria-live="polite" title="Comprobando conexión…">
+              <span class="connection-indicator-dot" aria-hidden="true"></span>
+              <span id="connection-indicator-text">Comprobando…</span>
+            </span>
+          </p>
         </div>
       </div>
       
@@ -5590,7 +5639,14 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, query, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import {
+      getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+      CACHE_SIZE_UNLIMITED, enableNetwork,
+      collection, onSnapshot,
+      addDoc as firestoreAddDoc, updateDoc as firestoreUpdateDoc,
+      deleteDoc as firestoreDeleteDoc, setDoc as firestoreSetDoc,
+      doc, query, getDoc
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // Configuración Firebase
     const firebaseConfig = {
@@ -5606,18 +5662,167 @@
     // Inicializar Firebase
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    const db = getFirestore(app);
     const APP_ID = "cuentas-personales-app";
 
-    // Registro del Service Worker: habilita instalar la app en la pantalla de
-    // inicio (requisito de iOS para notificaciones) y una base de funcionamiento
-    // offline. Si falla (ej. navegador viejo o sin soporte), la app sigue
-    // funcionando normal, solo sin esas mejoras.
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./service-worker.js')
-          .catch((err) => console.warn('No se pudo registrar el Service Worker:', err));
+    // ===== MODO OFFLINE (datos) =====
+    // Firestore con caché persistente en el dispositivo (IndexedDB):
+    // - Al abrir sin internet, todos los widgets leen la última copia guardada.
+    // - Cada cambio hecho sin internet se aplica al instante en pantalla y
+    //   queda en una cola guardada en el equipo, aunque se cierre la app.
+    // - En cuanto vuelve internet, Firestore sube la cola a la nube solo,
+    //   en el mismo orden en que se hicieron los cambios.
+    // persistentMultipleTabManager permite tener la app abierta en varias
+    // pestañas del mismo dispositivo sin que se bloqueen entre sí.
+    // CACHE_SIZE_UNLIMITED evita que la Bóveda (imágenes) desaloje datos.
+    // Si el navegador no permite la caché persistente (ej. modo privado),
+    // se sigue con Firestore normal y la app funciona como antes.
+    let db;
+    try {
+      db = initializeFirestore(app, {
+        localCache: persistentLocalCache({
+          cacheSizeBytes: CACHE_SIZE_UNLIMITED,
+          tabManager: persistentMultipleTabManager()
+        })
       });
+    } catch (error) {
+      console.warn('Sin caché offline persistente, usando Firestore normal:', error);
+      db = getFirestore(app);
+    }
+
+    // Pedir al navegador que no borre los datos de la app por falta de espacio
+    // (protege la caché offline y los cambios pendientes de subir).
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+
+    // ===== MINI INDICADOR DE CONEXIÓN / SINCRONIZACIÓN =====
+    // Verde: en línea y todo subido. Ámbar: hay cambios subiendo o por subir.
+    // Rojo: sin conexión (los cambios se quedan guardados en el equipo).
+    let localPendingWrites = 0; // escrituras de esta sesión aún sin confirmar en la nube
+    const pendingSnapshotSources = new Map(); // cambios pendientes vistos al abrir (sesiones anteriores)
+    let lastWriteErrorAt = 0;
+
+    function hasPendingSync() {
+      if (localPendingWrites > 0) return true;
+      for (const pending of pendingSnapshotSources.values()) {
+        if (pending) return true;
+      }
+      return false;
+    }
+
+    function updateConnectionIndicator() {
+      const indicator = document.getElementById('connection-indicator');
+      const text = document.getElementById('connection-indicator-text');
+      if (!indicator || !text) return;
+      const online = navigator.onLine;
+      const pending = hasPendingSync();
+      const recentError = (Date.now() - lastWriteErrorAt) < 15000;
+      indicator.classList.remove('is-online', 'is-syncing', 'is-offline', 'is-error');
+      if (!online) {
+        indicator.classList.add('is-offline');
+        text.textContent = pending ? 'Sin conexión · por subir' : 'Sin conexión';
+        indicator.title = pending
+          ? 'Sin internet. Tus cambios están guardados en este equipo y se subirán solos cuando vuelva la conexión.'
+          : 'Sin internet. Puedes seguir usando la app; los cambios se guardarán en este equipo y se subirán solos al volver la conexión.';
+      } else if (recentError && !pending) {
+        indicator.classList.add('is-error');
+        text.textContent = 'Error al guardar';
+        indicator.title = 'Un cambio no se pudo guardar en la nube. Revisa tu conexión e inténtalo de nuevo.';
+      } else if (pending) {
+        indicator.classList.add('is-syncing');
+        text.textContent = 'Subiendo cambios…';
+        indicator.title = 'Hay cambios guardados en este equipo subiéndose a la nube.';
+      } else {
+        indicator.classList.add('is-online');
+        text.textContent = 'En línea';
+        indicator.title = 'Con internet y todo guardado en la nube.';
+      }
+    }
+
+    // Cada listener de datos avisa si su copia trae cambios pendientes de subir
+    // (por ejemplo, cambios hechos sin internet en una sesión anterior).
+    function trackSnapshotPending(source, snapshot) {
+      try {
+        pendingSnapshotSources.set(source, !!(snapshot && snapshot.metadata && snapshot.metadata.hasPendingWrites));
+      } catch (e) { /* el indicador es solo informativo */ }
+      updateConnectionIndicator();
+    }
+
+    window.addEventListener('online', () => {
+      updateConnectionIndicator();
+      // Forzar a Firestore a reconectar y subir la cola en cuanto haya internet
+      enableNetwork(db).catch(() => {});
+      // Si la sesión invisible no pudo iniciarse sin internet, reintentarla ahora
+      if (!auth.currentUser) initInvisibleAuth();
+    });
+    window.addEventListener('offline', updateConnectionIndicator);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) updateConnectionIndicator();
+    });
+    updateConnectionIndicator();
+
+    // ===== ESCRITURAS "LOCALES PRIMERO" =====
+    // Sin internet, la promesa de una escritura de Firestore no se resuelve
+    // hasta que el cambio llega a la nube. Si el código la espera con await,
+    // la ventana no se cierra, el formulario no se limpia y los guardados
+    // encadenados (ej. movimiento + su recordatorio) se quedan a medias.
+    // Por eso estas versiones con el mismo nombre de siempre:
+    // - inician la escritura (Firestore la aplica al instante en la copia
+    //   local y la deja en cola si no hay internet),
+    // - regresan de inmediato para que la app siga funcionando igual,
+    // - y el indicador muestra "Subiendo cambios…" hasta que la nube confirma.
+    // addDoc además genera el id del documento en el equipo, así los guardados
+    // que necesitan ese id para enlazar otro registro funcionan sin internet.
+    function queueFirestoreWrite(writePromise, label) {
+      localPendingWrites += 1;
+      updateConnectionIndicator();
+      Promise.resolve(writePromise)
+        .catch((error) => {
+          lastWriteErrorAt = Date.now();
+          console.error(`Error al guardar (${label}):`, error);
+        })
+        .finally(() => {
+          localPendingWrites = Math.max(0, localPendingWrites - 1);
+          updateConnectionIndicator();
+        });
+      return Promise.resolve();
+    }
+
+    function addDoc(collectionRef, data) {
+      const ref = doc(collectionRef); // id generado en el equipo, sin esperar a la nube
+      queueFirestoreWrite(firestoreSetDoc(ref, data), 'crear registro');
+      return Promise.resolve(ref);
+    }
+    function setDoc(ref, data, options) {
+      return queueFirestoreWrite(
+        options ? firestoreSetDoc(ref, data, options) : firestoreSetDoc(ref, data),
+        'guardar registro'
+      );
+    }
+    function updateDoc(ref, data) {
+      return queueFirestoreWrite(firestoreUpdateDoc(ref, data), 'actualizar registro');
+    }
+    function deleteDoc(ref) {
+      return queueFirestoreWrite(firestoreDeleteDoc(ref), 'eliminar registro');
+    }
+
+    // Registro del Service Worker (service-worker.js, junto a este archivo):
+    // guarda la app y sus librerías en el dispositivo para que abra sin
+    // internet, y habilita instalarla en la pantalla de inicio (requisito
+    // de iOS para notificaciones). Si falla (ej. navegador viejo o sin
+    // soporte), la app sigue funcionando normal, solo sin esas mejoras.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./service-worker.js')
+        .then((registration) => {
+          // Buscar una versión nueva del Service Worker al volver la conexión
+          // o al regresar a la app, sin interrumpir lo que se esté haciendo.
+          const checkForUpdate = () => { registration.update().catch(() => {}); };
+          window.addEventListener('online', checkForUpdate);
+          document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) checkForUpdate();
+          });
+        })
+        .catch((err) => console.warn('No se pudo registrar el Service Worker:', err));
     }
 
 
@@ -5960,13 +6165,26 @@
         await signInAnonymously(auth);
       } catch (error) {
         console.error("Error al conectar de forma invisible:", error);
+        // Sin internet y sin sesión guardada: arrancar igual con la copia
+        // local para poder usar la app; al volver la conexión se reintenta
+        // la sesión (ver el listener 'online') y todo se sincroniza.
+        startAppDataOnce();
       }
+    }
+
+    // Los datos se cargan una sola vez, aunque el estado de sesión cambie
+    // varias veces (ej. sesión restaurada + reintento al volver internet).
+    let appDataLoadStarted = false;
+    function startAppDataOnce() {
+      if (appDataLoadStarted) return;
+      appDataLoadStarted = true;
+      loadData();
+      loadUserProfileAndSecurity();
     }
 
     onAuthStateChanged(auth, (user) => {
       if (user) {
-        loadData();
-        loadUserProfileAndSecurity();
+        startAppDataOnce();
       }
     });
 
@@ -5975,6 +6193,7 @@
     function loadData() {
       const qMovements = query(collection(db, 'artifacts', APP_ID, 'public', 'data', 'movements'));
       onSnapshot(qMovements, (snapshot) => {
+        trackSnapshotPending('movements', snapshot);
         movements = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -5985,11 +6204,15 @@
 
       const qAccounts = query(collection(db, 'artifacts', APP_ID, 'public', 'data', 'accounts'));
       onSnapshot(qAccounts, async (snapshot) => {
+        trackSnapshotPending('accounts', snapshot);
         const loadedAccounts = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
         }));
-        if (loadedAccounts.length === 0) {
+        // Solo sembrar las cuentas por defecto si la nube confirma que no hay
+        // ninguna. Una copia local vacía (sin internet y aún sin descargar)
+        // no debe crearlas, porque al sincronizar pisaría las cuentas reales.
+        if (loadedAccounts.length === 0 && !snapshot.metadata.fromCache) {
           for (let i = 0; i < DEFAULT_ACCOUNTS.length; i++) {
             const acc = DEFAULT_ACCOUNTS[i];
             await setDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'accounts', acc.id), {
@@ -6017,6 +6240,7 @@
 
       const qSubcats = query(collection(db, 'artifacts', APP_ID, 'public', 'data', 'subcategories'));
       onSnapshot(qSubcats, (snapshot) => {
+        trackSnapshotPending('subcategories', snapshot);
         const loadedSubcats = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -6028,6 +6252,7 @@
 
       const qNotifications = query(collection(db, 'artifacts', APP_ID, 'public', 'data', 'notifications'));
       onSnapshot(qNotifications, (snapshot) => {
+        trackSnapshotPending('notifications', snapshot);
         scheduledNotifications = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -6037,6 +6262,7 @@
 
       const qTasks = query(collection(db, 'artifacts', APP_ID, 'public', 'data', 'tasks'));
       onSnapshot(qTasks, (snapshot) => {
+        trackSnapshotPending('tasks', snapshot);
         tasks = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -6047,6 +6273,7 @@
 
       const qStickyNotes = query(collection(db, 'artifacts', APP_ID, 'public', 'data', 'stickyNotes'));
       onSnapshot(qStickyNotes, (snapshot) => {
+        trackSnapshotPending('stickyNotes', snapshot);
         const allNotes = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -6062,6 +6289,7 @@
 
       const qVaultItems = query(collection(db, 'artifacts', APP_ID, 'public', 'data', 'vaultItems'));
       onSnapshot(qVaultItems, (snapshot) => {
+        trackSnapshotPending('vaultItems', snapshot);
         vaultItems = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -6077,6 +6305,7 @@
     function loadUserProfileAndSecurity() {
       const profileDocRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'profile');
       onSnapshot(profileDocRef, (docSnap) => {
+        trackSnapshotPending('profile', docSnap);
         if (docSnap.exists()) {
           const profileData = docSnap.data();
           updateUserProfileUI(profileData.name || 'Milton Montoya', profileData.avatar || '');
@@ -6099,6 +6328,7 @@
 
       const securityDocRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'security');
       onSnapshot(securityDocRef, (docSnap) => {
+        trackSnapshotPending('security', docSnap);
         if (docSnap.exists()) {
           const securityData = docSnap.data();
           if (securityData.password) {
@@ -6112,6 +6342,7 @@
 
       const themeDocRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'theme');
       onSnapshot(themeDocRef, (docSnap) => {
+        trackSnapshotPending('theme', docSnap);
         if (docSnap.exists()) {
           const themeData = docSnap.data();
           applyThemeMode(themeData.mode || 'dark');
@@ -6122,6 +6353,7 @@
 
       const calendarSettingsDocRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'calendar');
       onSnapshot(calendarSettingsDocRef, (docSnap) => {
+        trackSnapshotPending('calendarSettings', docSnap);
         if (docSnap.exists()) {
           const data = docSnap.data();
           calendarSettings.todayGlowColor = data.todayGlowColor || '#faff00';
@@ -6144,12 +6376,15 @@
       
       const imagesDocRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'hoverImages');
       onSnapshot(imagesDocRef, async (docSnap) => {
+        trackSnapshotPending('hoverImages', docSnap);
         if (docSnap.exists()) {
           // Se combina con los valores por defecto para que, si el documento en
           // Firestore quedó incompleto (ej. le falta alguna categoría), esa
           // categoría no rompa las demás ni quede undefined.
           hoverImagesData = { ingreso: '', gasto: '', ahorro: '', diecast: '', ...docSnap.data() };
-        } else {
+        } else if (!docSnap.metadata.fromCache) {
+          // Igual que las cuentas: no guardar imágenes por defecto desde una
+          // copia local vacía, para no pisar las reales al sincronizar.
           try {
             await setDoc(imagesDocRef, hoverImagesData);
           } catch (e) {
@@ -6161,6 +6396,7 @@
 
       const widgetCollapseDocRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'widgetCollapse');
       onSnapshot(widgetCollapseDocRef, (docSnap) => {
+        trackSnapshotPending('widgetCollapse', docSnap);
         const data = docSnap.exists() ? docSnap.data() : {};
         window.applyWidgetCollapseState(data);
       }, (error) => console.error("Error sincronizando widgets compactados:", error));
@@ -6179,6 +6415,7 @@
       // una vez que ya le dio "Cerrar".
       const tdcDuePopupDocRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'tdcDuePopup');
       onSnapshot(tdcDuePopupDocRef, (docSnap) => {
+        trackSnapshotPending('tdcDuePopup', docSnap);
         tdcDuePopupLastDismissed = docSnap.exists() ? (docSnap.data().lastDismissedDate || null) : null;
       }, (error) => console.error("Error sincronizando aviso de pago de TDC:", error));
 
@@ -6195,6 +6432,7 @@
       // para que la preferencia sea la misma en cualquier dispositivo.
       const dialViewDocRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'dialView');
       onSnapshot(dialViewDocRef, (docSnap) => {
+        trackSnapshotPending('dialView', docSnap);
         const active = docSnap.exists() ? !!docSnap.data().active : false;
         if (active !== dialViewActive) {
           dialViewActive = active;
