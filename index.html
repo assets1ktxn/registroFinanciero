@@ -21213,7 +21213,7 @@
       border-radius: 999px; padding: 6px 10px;
     }
     #games-score { color: #9ca3af !important; font-weight: 600; }
-    #games-board { filter: drop-shadow(0 16px 28px rgba(0,0,0,.45)); }
+    #games-board { filter: drop-shadow(0 16px 28px rgba(0,0,0,.45)); width: 100%; box-sizing: border-box; }
     .games-fullscreen-btn {
       display: inline-flex; align-items: center; gap: 5px;
       padding: 5px 11px; border-radius: 999px; cursor: pointer;
@@ -21229,23 +21229,36 @@
         radial-gradient(120% 90% at 50% 0%, rgba(112,0,255,.35), transparent 55%),
         radial-gradient(90% 70% at 85% 100%, rgba(255,0,127,.25), transparent 55%),
         linear-gradient(180deg, #0b1023, #030712);
-      padding: 18px !important;
-      overflow-y: auto;
-      display: flex; flex-direction: column; justify-content: center;
+      padding: 14px !important;
+      overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 8px; height: 100%; box-sizing: border-box;
     }
     #games-play-area.games-fake-fullscreen {
       position: fixed; inset: 0; z-index: 2147483000; border-radius: 0 !important;
     }
+    #games-play-area:fullscreen > *,
+    #games-play-area.games-fake-fullscreen > * {
+      width: min(96vw, 780px); max-width: 96vw; flex-shrink: 0;
+    }
     #games-play-area:fullscreen #games-board,
     #games-play-area.games-fake-fullscreen #games-board {
-      max-width: min(92vw, 68vh, 640px) !important; width: 100%;
+      max-width: min(94vw, calc((100vh - 235px) * 1.18), 680px) !important;
+      width: 100%; margin: 0 auto; flex-shrink: 1; min-height: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #games-play-area:fullscreen .chess3d-scene,
+    #games-play-area.games-fake-fullscreen .chess3d-scene {
+      width: 100%; padding: 18px 6px 26px;
     }
     #games-play-area:fullscreen #games-status,
     #games-play-area.games-fake-fullscreen #games-status { font-size: 18px !important; }
     /* Ajedrez 3D estilo Windows 7 (Chess Titans) */
     .chess3d-scene {
-      perspective: 950px;
-      padding: 34px 8px 46px;
+      perspective: 1050px;
+      perspective-origin: 50% 38%;
+      padding: 30px 14px 42px;
+      box-sizing: border-box; width: 100%; overflow: hidden;
       background:
         radial-gradient(90% 70% at 50% 18%, rgba(250,255,0,.14), transparent 55%),
         radial-gradient(80% 60% at 50% 105%, rgba(0,240,255,.22), transparent 60%);
@@ -21253,16 +21266,21 @@
     }
     .chess3d-board {
       display: grid; grid-template-columns: repeat(8, 1fr);
-      transform: rotateX(42deg);
+      width: 100%; box-sizing: border-box; margin: 0 auto;
+      transform: rotateX(38deg) scale(.96);
+      transform-origin: 50% 58%;
       transform-style: preserve-3d;
-      border-radius: 10px;
-      padding: 10px;
-      background: linear-gradient(145deg, #8a5a2b, #5b3a17 45%, #2f1d0a);
+      border-radius: 12px;
+      padding: 12px;
+      background:
+        linear-gradient(145deg, rgba(255,225,170,.35), transparent 35%),
+        linear-gradient(145deg, #9c6a33, #66401a 45%, #33200d);
       box-shadow:
-        0 34px 42px rgba(0,0,0,.65),
-        0 12px 0 #241505,
-        inset 0 2px 3px rgba(255,220,160,.55),
-        inset 0 -4px 8px rgba(0,0,0,.6);
+        0 38px 46px rgba(0,0,0,.7),
+        0 14px 0 #201204,
+        inset 0 2px 3px rgba(255,226,170,.7),
+        inset 0 -5px 10px rgba(0,0,0,.65),
+        inset 0 0 0 2px rgba(255,214,150,.18);
     }
     .chess3d-square {
       aspect-ratio: 1; border: 0; padding: 0; cursor: pointer; position: relative;
@@ -21271,24 +21289,36 @@
       font-size: clamp(24px, 8vw, 42px); line-height: 1;
     }
     .chess3d-light {
-      background: linear-gradient(145deg, #f7ead0, #e6cf9f 55%, #cdb078);
-      box-shadow: inset 0 1px 2px rgba(255,255,255,.85), inset 0 -2px 4px rgba(120,85,30,.35);
+      background:
+        radial-gradient(120% 90% at 30% 20%, rgba(255,255,255,.75), transparent 55%),
+        linear-gradient(145deg, #fbf0d7, #ecd7ab 55%, #d3b67f);
+      box-shadow: inset 0 1px 2px rgba(255,255,255,.9), inset 0 -3px 5px rgba(120,85,30,.4);
     }
     .chess3d-dark {
-      background: linear-gradient(145deg, #9a6a35, #6f4a20 55%, #4a2f12);
-      box-shadow: inset 0 1px 2px rgba(255,220,170,.35), inset 0 -3px 6px rgba(0,0,0,.55);
+      background:
+        radial-gradient(120% 90% at 30% 20%, rgba(255,214,150,.28), transparent 55%),
+        linear-gradient(145deg, #a9763d, #7a5124 55%, #4e3313);
+      box-shadow: inset 0 1px 2px rgba(255,220,170,.4), inset 0 -4px 7px rgba(0,0,0,.6);
     }
     .chess3d-selected { background: linear-gradient(145deg, #fff59d, #faff00 60%, #d4c400) !important; }
     .chess3d-check { background: linear-gradient(145deg, #ff8fb8, #ff007f 60%, #a30052) !important; }
     .chess3d-piece {
-      display: block;
-      transform: rotateX(-42deg) translateY(-16%) translateZ(16px);
-      transform-origin: 50% 85%;
+      display: block; position: relative;
+      font-size: 1.12em;
+      transform: rotateX(-38deg) translateY(-18%) translateZ(18px);
+      transform-origin: 50% 88%;
       pointer-events: none;
       transition: transform .18s ease;
+      filter: drop-shadow(0 10px 7px rgba(0,0,0,.45));
+    }
+    .chess3d-piece::after {
+      content: ""; position: absolute; left: 18%; right: 18%; bottom: -4%;
+      height: 14%; border-radius: 999px;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,.5), transparent 70%);
+      z-index: -1;
     }
     .chess3d-square:hover .chess3d-piece {
-      transform: rotateX(-42deg) translateY(-24%) translateZ(24px) scale(1.08);
+      transform: rotateX(-38deg) translateY(-27%) translateZ(28px) scale(1.1);
     }
     .chess3d-white {
       color: #ffffff;
