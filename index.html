@@ -3967,6 +3967,28 @@
             </div></div>
           </div>
 
+          <!-- WIDGET: MINIJUEGOS MENTALES (offline) -->
+          <div id="games-section" class="mt-6 print:hidden">
+            <div class="flex justify-between items-center mb-3">
+              <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                <i data-lucide="brain" class="w-3.5 h-3.5 text-[#ff007f]"></i> Minijuegos Mentales
+                <span class="normal-case tracking-normal text-[10px] font-bold text-[#39ff14] bg-[#39ff14]/10 border border-[#39ff14]/25 rounded-full px-2 py-0.5">offline</span>
+              </h3>
+              <button type="button" class="widget-collapse-btn" title="Compactar / expandir" onclick="window.toggleWidgetSection('games-section', this)">
+                <i data-lucide="chevron-down" class="widget-collapse-icon"></i>
+              </button>
+            </div>
+            <div class="widget-collapsible-body"><div>
+              <div class="rounded-2xl p-3 border border-gray-800/80 bg-gray-950/40">
+                <div id="games-tabs" class="flex flex-wrap gap-1.5 mb-3"></div>
+                <div id="games-status" class="text-center text-sm font-bold text-white mb-2 min-h-[20px]"></div>
+                <div id="games-board" class="mx-auto" style="max-width:340px;"></div>
+                <div id="games-controls" class="flex flex-wrap justify-center gap-1.5 mt-3"></div>
+                <div id="games-score" class="text-center text-[11px] text-gray-500 mt-2"></div>
+              </div>
+            </div></div>
+          </div>
+
           <!-- MODAL: PAPELERA DE NOTAS -->
           <div id="notes-trash-modal" class="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-[105] hidden opacity-0 transition-all duration-300">
             <div class="bg-gray-950/95 backdrop-blur-xl rounded-3xl shadow-2xl border border-gray-800 w-full max-w-md overflow-hidden transform scale-95 transition-all duration-300" id="notes-trash-content">
@@ -21083,7 +21105,7 @@
   <script>
   (function () {
     var COLLAPSE_KEY = 'widgetCollapseState';
-    var WIDGET_IDS = ['tasks-section', 'sticky-notes-section', 'calc-widget-section'];
+    var WIDGET_IDS = ['tasks-section', 'sticky-notes-section', 'calc-widget-section', 'games-section'];
 
     function readLocalCache() {
       try { return JSON.parse(localStorage.getItem(COLLAPSE_KEY)) || {}; } catch (err) { return {}; }
@@ -21143,5 +21165,933 @@
     }
   })();
   </script>
+  <!-- ===== MINIJUEGOS MENTALES: ajedrez, memorama, gato, sudoku, secuencia y cálculo (100% offline) ===== -->
+  <script>
+  (function () {
+    var tabsEl, statusEl, boardEl, controlsEl, scoreEl;
+    var current = 'ajedrez';
+    var GAMES = [
+      { id: 'ajedrez', label: '♞ Ajedrez' },
+      { id: 'memorama', label: '🃏 Memorama' },
+      { id: 'gato', label: '⭕ Gato' },
+      { id: 'sudoku', label: '🔢 Sudoku' },
+      { id: 'secuencia', label: '🧠 Secuencia' },
+      { id: 'calculo', label: '➗ Cálculo' }
+    ];
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    function btn(label, fn, active) {
+      var b = el('button', 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ' +
+        (active ? 'bg-[#ff007f]/20 text-[#ff007f] border-[#ff007f]/40'
+                : 'bg-gray-800/60 text-gray-300 border-gray-700/60 hover:bg-gray-700/60'), label);
+      b.type = 'button';
+      b.addEventListener('click', fn);
+      return b;
+    }
+    function setStatus(text) { statusEl.textContent = text; }
+    function setScore(text) { scoreEl.textContent = text || ''; }
+    function clearBoard() { boardEl.innerHTML = ''; controlsEl.innerHTML = ''; }
+    function best(key, value, lowerBetter) {
+      var stored = localStorage.getItem('games_best_' + key);
+      if (value == null) return stored;
+      if (stored == null || (lowerBetter ? value < +stored : value > +stored)) {
+        localStorage.setItem('games_best_' + key, String(value));
+        return String(value);
+      }
+      return stored;
+    }
+
+    /* ================= AJEDREZ ================= */
+    var CHESS_GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+    var CHESS_VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+    var chess = null;
+
+    function chessInitial() {
+      var back = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+      var board = [];
+      for (var r = 0; r < 8; r++) {
+        var row = [];
+        for (var c = 0; c < 8; c++) {
+          if (r === 0) row.push({ t: back[c], c: 'b' });
+          else if (r === 1) row.push({ t: 'p', c: 'b' });
+          else if (r === 6) row.push({ t: 'p', c: 'w' });
+          else if (r === 7) row.push({ t: back[c], c: 'w' });
+          else row.push(null);
+        }
+        board.push(row);
+      }
+      return { board: board, turn: 'w', castling: { wK: 1, wQ: 1, bK: 1, bQ: 1 },
+               enPassant: null, halfmove: 0, selected: null, legal: [], over: false,
+               history: [], difficulty: 2, flipped: false };
+    }
+    function inside(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+    function opponent(color) { return color === 'w' ? 'b' : 'w'; }
+
+    function pseudoMoves(state, r, c, attacksOnly) {
+      var piece = state.board[r][c];
+      if (!piece) return [];
+      var moves = [];
+      function add(tr, tc, extra) {
+        if (!inside(tr, tc)) return false;
+        var target = state.board[tr][tc];
+        if (target && target.c === piece.c) return false;
+        var m = { from: [r, c], to: [tr, tc], piece: piece.t, capture: target ? target.t : null };
+        if (extra) for (var k in extra) m[k] = extra[k];
+        moves.push(m);
+        return !target;
+      }
+      var dirs, i, tr, tc;
+      if (piece.t === 'p') {
+        var dir = piece.c === 'w' ? -1 : 1;
+        var startRow = piece.c === 'w' ? 6 : 1;
+        var promoRow = piece.c === 'w' ? 0 : 7;
+        if (!attacksOnly) {
+          if (inside(r + dir, c) && !state.board[r + dir][c]) {
+            add(r + dir, c, r + dir === promoRow ? { promotion: 'q' } : null);
+            if (r === startRow && !state.board[r + 2 * dir][c]) {
+              add(r + 2 * dir, c, { doublePush: true });
+            }
+          }
+        }
+        [-1, 1].forEach(function (dc) {
+          tr = r + dir; tc = c + dc;
+          if (!inside(tr, tc)) return;
+          var target = state.board[tr][tc];
+          if (target && target.c !== piece.c) {
+            add(tr, tc, tr === promoRow ? { promotion: 'q' } : null);
+          } else if (!target && state.enPassant && state.enPassant[0] === tr && state.enPassant[1] === tc) {
+            moves.push({ from: [r, c], to: [tr, tc], piece: 'p', capture: 'p', enPassant: true });
+          } else if (attacksOnly && !target) {
+            moves.push({ from: [r, c], to: [tr, tc], piece: 'p', capture: null });
+          }
+        });
+      } else if (piece.t === 'n' || piece.t === 'k') {
+        dirs = piece.t === 'n'
+          ? [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]
+          : [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+        dirs.forEach(function (d) { add(r + d[0], c + d[1]); });
+        if (piece.t === 'k' && !attacksOnly) {
+          var home = piece.c === 'w' ? 7 : 0;
+          if (r === home && c === 4 && !isAttacked(state, r, c, opponent(piece.c))) {
+            var rights = piece.c === 'w' ? ['wK', 'wQ'] : ['bK', 'bQ'];
+            if (state.castling[rights[0]] && !state.board[home][5] && !state.board[home][6]
+                && state.board[home][7] && state.board[home][7].t === 'r'
+                && !isAttacked(state, home, 5, opponent(piece.c))
+                && !isAttacked(state, home, 6, opponent(piece.c))) {
+              moves.push({ from: [r, c], to: [home, 6], piece: 'k', castle: 'K' });
+            }
+            if (state.castling[rights[1]] && !state.board[home][3] && !state.board[home][2] && !state.board[home][1]
+                && state.board[home][0] && state.board[home][0].t === 'r'
+                && !isAttacked(state, home, 3, opponent(piece.c))
+                && !isAttacked(state, home, 2, opponent(piece.c))) {
+              moves.push({ from: [r, c], to: [home, 2], piece: 'k', castle: 'Q' });
+            }
+          }
+        }
+      } else {
+        dirs = piece.t === 'b' ? [[-1,-1],[-1,1],[1,-1],[1,1]]
+          : piece.t === 'r' ? [[-1,0],[1,0],[0,-1],[0,1]]
+          : [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+        dirs.forEach(function (d) {
+          tr = r; tc = c;
+          for (i = 0; i < 7; i++) {
+            tr += d[0]; tc += d[1];
+            if (!add(tr, tc)) break;
+          }
+        });
+      }
+      return moves;
+    }
+    function isAttacked(state, r, c, byColor) {
+      for (var i = 0; i < 8; i++) for (var j = 0; j < 8; j++) {
+        var p = state.board[i][j];
+        if (!p || p.c !== byColor) continue;
+        var moves = pseudoMoves(state, i, j, true);
+        for (var m = 0; m < moves.length; m++) {
+          if (moves[m].to[0] === r && moves[m].to[1] === c) return true;
+        }
+      }
+      return false;
+    }
+    function findKing(state, color) {
+      for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+        var p = state.board[r][c];
+        if (p && p.t === 'k' && p.c === color) return [r, c];
+      }
+      return null;
+    }
+    function cloneState(state) {
+      return {
+        board: state.board.map(function (row) {
+          return row.map(function (p) { return p ? { t: p.t, c: p.c } : null; });
+        }),
+        turn: state.turn,
+        castling: { wK: state.castling.wK, wQ: state.castling.wQ, bK: state.castling.bK, bQ: state.castling.bQ },
+        enPassant: state.enPassant ? state.enPassant.slice() : null,
+        halfmove: state.halfmove
+      };
+    }
+    function applyMove(state, move) {
+      var next = cloneState(state);
+      var piece = next.board[move.from[0]][move.from[1]];
+      next.board[move.from[0]][move.from[1]] = null;
+      if (move.enPassant) next.board[move.from[0]][move.to[1]] = null;
+      next.board[move.to[0]][move.to[1]] = { t: move.promotion || piece.t, c: piece.c };
+      if (move.castle === 'K') {
+        next.board[move.to[0]][5] = next.board[move.to[0]][7];
+        next.board[move.to[0]][7] = null;
+      } else if (move.castle === 'Q') {
+        next.board[move.to[0]][3] = next.board[move.to[0]][0];
+        next.board[move.to[0]][0] = null;
+      }
+      if (piece.t === 'k') {
+        if (piece.c === 'w') { next.castling.wK = 0; next.castling.wQ = 0; }
+        else { next.castling.bK = 0; next.castling.bQ = 0; }
+      }
+      if (piece.t === 'r') {
+        if (move.from[0] === 7 && move.from[1] === 0) next.castling.wQ = 0;
+        if (move.from[0] === 7 && move.from[1] === 7) next.castling.wK = 0;
+        if (move.from[0] === 0 && move.from[1] === 0) next.castling.bQ = 0;
+        if (move.from[0] === 0 && move.from[1] === 7) next.castling.bK = 0;
+      }
+      if (move.to[0] === 7 && move.to[1] === 0) next.castling.wQ = 0;
+      if (move.to[0] === 7 && move.to[1] === 7) next.castling.wK = 0;
+      if (move.to[0] === 0 && move.to[1] === 0) next.castling.bQ = 0;
+      if (move.to[0] === 0 && move.to[1] === 7) next.castling.bK = 0;
+      next.enPassant = move.doublePush
+        ? [(move.from[0] + move.to[0]) / 2, move.from[1]] : null;
+      next.halfmove = (piece.t === 'p' || move.capture) ? 0 : state.halfmove + 1;
+      next.turn = opponent(state.turn);
+      return next;
+    }
+    function legalMoves(state, color) {
+      var result = [];
+      for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+        var p = state.board[r][c];
+        if (!p || p.c !== color) continue;
+        pseudoMoves(state, r, c, false).forEach(function (move) {
+          var next = applyMove(state, move);
+          var king = findKing(next, color);
+          if (king && !isAttacked(next, king[0], king[1], opponent(color))) result.push(move);
+        });
+      }
+      return result;
+    }
+    function inCheck(state, color) {
+      var king = findKing(state, color);
+      return king ? isAttacked(state, king[0], king[1], opponent(color)) : false;
+    }
+    function evaluate(state) {
+      var score = 0;
+      for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+        var p = state.board[r][c];
+        if (!p) continue;
+        var value = CHESS_VALUE[p.t];
+        if (p.t === 'p') value += (p.c === 'w' ? 6 - r : r - 1) * 8;
+        if (p.t === 'n' || p.t === 'b') value += (3.5 - Math.abs(3.5 - c)) * 6 + (3.5 - Math.abs(3.5 - r)) * 6;
+        score += p.c === 'b' ? value : -value;
+      }
+      return score;
+    }
+    function minimax(state, depth, alpha, beta) {
+      var moves = legalMoves(state, state.turn);
+      if (depth === 0 || moves.length === 0) {
+        if (moves.length === 0) {
+          if (inCheck(state, state.turn)) return state.turn === 'b' ? -100000 - depth : 100000 + depth;
+          return 0;
+        }
+        return evaluate(state);
+      }
+      moves.sort(function (a, b) {
+        return (b.capture ? CHESS_VALUE[b.capture] : 0) - (a.capture ? CHESS_VALUE[a.capture] : 0);
+      });
+      var i, value;
+      if (state.turn === 'b') {
+        value = -Infinity;
+        for (i = 0; i < moves.length; i++) {
+          value = Math.max(value, minimax(applyMove(state, moves[i]), depth - 1, alpha, beta));
+          alpha = Math.max(alpha, value);
+          if (beta <= alpha) break;
+        }
+        return value;
+      }
+      value = Infinity;
+      for (i = 0; i < moves.length; i++) {
+        value = Math.min(value, minimax(applyMove(state, moves[i]), depth - 1, alpha, beta));
+        beta = Math.min(beta, value);
+        if (beta <= alpha) break;
+      }
+      return value;
+    }
+    function chessAiMove() {
+      var moves = legalMoves(chess, 'b');
+      if (!moves.length) return null;
+      if (chess.difficulty === 1 && Math.random() < 0.45) {
+        return moves[Math.floor(Math.random() * moves.length)];
+      }
+      var depth = chess.difficulty === 3 ? 3 : 2;
+      var bestScore = -Infinity, bestMoves = [];
+      moves.forEach(function (move) {
+        var score = minimax(applyMove(chess, move), depth - 1, -Infinity, Infinity)
+          + Math.random() * (chess.difficulty === 1 ? 60 : 8);
+        if (score > bestScore + 0.001) { bestScore = score; bestMoves = [move]; }
+        else if (Math.abs(score - bestScore) <= 0.001) bestMoves.push(move);
+      });
+      return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+    }
+    function chessSave() {
+      try {
+        localStorage.setItem('games_chess', JSON.stringify({
+          board: chess.board, turn: chess.turn, castling: chess.castling,
+          enPassant: chess.enPassant, halfmove: chess.halfmove,
+          difficulty: chess.difficulty, flipped: chess.flipped, over: chess.over
+        }));
+      } catch (e) {}
+    }
+    function chessLoad() {
+      try {
+        var saved = JSON.parse(localStorage.getItem('games_chess') || 'null');
+        if (saved && saved.board && saved.board.length === 8) {
+          var state = chessInitial();
+          state.board = saved.board; state.turn = saved.turn;
+          state.castling = saved.castling; state.enPassant = saved.enPassant;
+          state.halfmove = saved.halfmove || 0;
+          state.difficulty = saved.difficulty || 2;
+          state.flipped = !!saved.flipped; state.over = !!saved.over;
+          return state;
+        }
+      } catch (e) {}
+      return chessInitial();
+    }
+    function chessStatus() {
+      var moves = legalMoves(chess, chess.turn);
+      var check = inCheck(chess, chess.turn);
+      if (!moves.length) {
+        chess.over = true;
+        if (check) return chess.turn === 'w' ? '♚ ¡Jaque mate! Ganó la computadora' : '🏆 ¡Jaque mate! ¡Ganaste!';
+        return '🤝 Tablas por rey ahogado';
+      }
+      if (chess.halfmove >= 100) { chess.over = true; return '🤝 Tablas (50 jugadas sin captura)'; }
+      chess.over = false;
+      if (chess.turn === 'w') return check ? '⚠️ ¡Jaque! Te toca mover' : '♟ Tu turno (blancas)';
+      return check ? '⚠️ ¡Jaque a la computadora!' : '🤖 Pensando…';
+    }
+    function renderChess() {
+      clearBoard();
+      var grid = el('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(8,1fr);border-radius:12px;overflow:hidden;border:2px solid rgba(0,240,255,.35);box-shadow:0 8px 30px rgba(0,0,0,.45);';
+      var legalTargets = {};
+      chess.legal.forEach(function (m) { legalTargets[m.to[0] + ',' + m.to[1]] = m; });
+      var kingPos = inCheck(chess, chess.turn) ? findKing(chess, chess.turn) : null;
+      for (var i = 0; i < 64; i++) {
+        var r = chess.flipped ? 7 - Math.floor(i / 8) : Math.floor(i / 8);
+        var c = chess.flipped ? 7 - (i % 8) : i % 8;
+        var piece = chess.board[r][c];
+        var square = el('button');
+        square.type = 'button';
+        var light = (r + c) % 2 === 0;
+        var bg = light ? '#e8dcc3' : '#7c5cbf';
+        if (chess.selected && chess.selected[0] === r && chess.selected[1] === c) bg = '#faff00';
+        else if (kingPos && kingPos[0] === r && kingPos[1] === c) bg = '#ff007f';
+        square.style.cssText = 'aspect-ratio:1;border:0;padding:0;cursor:pointer;position:relative;background:' + bg + ';' +
+          'font-size:clamp(22px,7vw,34px);line-height:1;display:flex;align-items:center;justify-content:center;';
+        if (piece) {
+          var glyph = el('span', '', CHESS_GLYPH[piece.t]);
+          glyph.style.cssText = piece.c === 'w'
+            ? 'color:#ffffff;text-shadow:0 0 3px #000,0 2px 3px rgba(0,0,0,.7);'
+            : 'color:#111827;text-shadow:0 0 3px rgba(255,255,255,.55);';
+          square.appendChild(glyph);
+        }
+        if (legalTargets[r + ',' + c]) {
+          var dot = el('span');
+          dot.style.cssText = 'position:absolute;width:28%;height:28%;border-radius:999px;background:rgba(57,255,20,.75);box-shadow:0 0 10px rgba(57,255,20,.9);pointer-events:none;';
+          if (piece) dot.style.cssText += 'width:88%;height:88%;background:transparent;border:3px solid rgba(57,255,20,.9);';
+          square.appendChild(dot);
+        }
+        (function (rr, cc) {
+          square.addEventListener('click', function () { chessTap(rr, cc); });
+        })(r, c);
+        grid.appendChild(square);
+      }
+      boardEl.appendChild(grid);
+      setStatus(chessStatus());
+      setScore('Toca una pieza blanca y luego su destino · coronación automática a dama');
+      [1, 2, 3].forEach(function (level) {
+        controlsEl.appendChild(btn(['Fácil', 'Normal', 'Difícil'][level - 1], function () {
+          chess.difficulty = level; chessSave(); renderChess();
+        }, chess.difficulty === level));
+      });
+      controlsEl.appendChild(btn('↩ Deshacer', function () {
+        if (chess.history.length) {
+          var prev = chess.history.pop();
+          var difficulty = chess.difficulty, flipped = chess.flipped;
+          chess = prev; chess.difficulty = difficulty; chess.flipped = flipped;
+          chess.selected = null; chess.legal = []; chess.over = false;
+          chessSave(); renderChess();
+        }
+      }));
+      controlsEl.appendChild(btn('🔄 Girar', function () {
+        chess.flipped = !chess.flipped; chessSave(); renderChess();
+      }));
+      controlsEl.appendChild(btn('✨ Nueva partida', function () {
+        var difficulty = chess.difficulty, flipped = chess.flipped;
+        chess = chessInitial(); chess.difficulty = difficulty; chess.flipped = flipped;
+        chessSave(); renderChess();
+      }));
+    }
+    function chessDoMove(move) {
+      chess.history.push(cloneState(chess));
+      var difficulty = chess.difficulty, flipped = chess.flipped, history = chess.history;
+      var next = applyMove(chess, move);
+      chess = next;
+      chess.difficulty = difficulty; chess.flipped = flipped; chess.history = history;
+      chess.selected = null; chess.legal = []; chess.over = false;
+      chessSave();
+      renderChess();
+    }
+    function chessTap(r, c) {
+      if (chess.over || chess.turn !== 'w') return;
+      var target = null;
+      chess.legal.forEach(function (m) { if (m.to[0] === r && m.to[1] === c) target = m; });
+      if (target) {
+        chessDoMove(target);
+        if (!chess.over && chess.turn === 'b') {
+          setTimeout(function () {
+            if (current !== 'ajedrez' || chess.turn !== 'b' || chess.over) return;
+            var ai = chessAiMove();
+            if (ai) chessDoMove(ai);
+          }, 350);
+        }
+        return;
+      }
+      var piece = chess.board[r][c];
+      if (piece && piece.c === 'w') {
+        chess.selected = [r, c];
+        chess.legal = legalMoves(chess, 'w').filter(function (m) {
+          return m.from[0] === r && m.from[1] === c;
+        });
+        renderChess();
+      } else {
+        chess.selected = null; chess.legal = [];
+        renderChess();
+      }
+    }
+    function startChess() {
+      if (!chess) chess = chessLoad();
+      renderChess();
+      if (!chess.over && chess.turn === 'b') {
+        setTimeout(function () {
+          if (current === 'ajedrez' && chess.turn === 'b' && !chess.over) {
+            var ai = chessAiMove();
+            if (ai) chessDoMove(ai);
+          }
+        }, 500);
+      }
+    }
+
+    /* ================= MEMORAMA ================= */
+    var memory = { level: 8, cards: [], open: [], matched: 0, moves: 0, startedAt: 0, timer: null, lock: false };
+    function startMemory() {
+      clearInterval(memory.timer);
+      var emojis = ['💰','🐷','💳','📈','🏦','💎','🚗','🏠','🐶','⚽','🍕','🎸','🚀','🌵','🍓','🎲','🧲','🔑'];
+      var pairs = emojis.slice(0, memory.level);
+      memory.cards = pairs.concat(pairs).map(function (emoji, i) {
+        return { id: i, emoji: emoji, open: false, matched: false };
+      }).sort(function () { return Math.random() - 0.5; });
+      memory.open = []; memory.matched = 0; memory.moves = 0;
+      memory.startedAt = Date.now(); memory.lock = false;
+      renderMemory();
+      memory.timer = setInterval(function () {
+        if (current === 'memorama' && memory.matched < memory.level) renderMemoryStatus();
+      }, 1000);
+    }
+    function renderMemoryStatus() {
+      var seconds = Math.floor((Date.now() - memory.startedAt) / 1000);
+      setStatus('🃏 Parejas: ' + memory.matched + '/' + memory.level +
+        ' · Movimientos: ' + memory.moves + ' · ⏱ ' + seconds + 's');
+      var record = best('memorama_' + memory.level);
+      setScore(record ? 'Tu récord: ' + record + ' movimientos' : 'Encuentra todas las parejas');
+    }
+    function renderMemory() {
+      clearBoard();
+      var cols = memory.level <= 6 ? 3 : 4;
+      var grid = el('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:8px;';
+      memory.cards.forEach(function (card) {
+        var b = el('button', '', card.open || card.matched ? card.emoji : '🐾');
+        b.type = 'button';
+        b.style.cssText = 'aspect-ratio:1;border-radius:14px;font-size:30px;cursor:pointer;transition:all .25s;' +
+          (card.matched
+            ? 'background:rgba(57,255,20,.16);border:2px solid rgba(57,255,20,.55);'
+            : card.open
+              ? 'background:rgba(0,240,255,.16);border:2px solid rgba(0,240,255,.6);transform:rotateY(180deg);'
+              : 'background:linear-gradient(135deg,rgba(112,0,255,.55),rgba(255,0,127,.4));border:2px solid rgba(255,255,255,.14);');
+        b.addEventListener('click', function () { memoryTap(card); });
+        grid.appendChild(b);
+      });
+      boardEl.appendChild(grid);
+      renderMemoryStatus();
+      [[6, 'Fácil 6'], [8, 'Normal 8'], [12, 'Difícil 12']].forEach(function (opt) {
+        controlsEl.appendChild(btn(opt[1], function () {
+          memory.level = opt[0]; startMemory();
+        }, memory.level === opt[0]));
+      });
+      controlsEl.appendChild(btn('🔀 Barajar de nuevo', startMemory));
+    }
+    function memoryTap(card) {
+      if (memory.lock || card.open || card.matched) return;
+      card.open = true;
+      memory.open.push(card);
+      if (memory.open.length === 2) {
+        memory.moves++;
+        var a = memory.open[0], b = memory.open[1];
+        if (a.emoji === b.emoji) {
+          a.matched = b.matched = true;
+          memory.matched++;
+          memory.open = [];
+          if (memory.matched === memory.level) {
+            clearInterval(memory.timer);
+            var seconds = Math.floor((Date.now() - memory.startedAt) / 1000);
+            best('memorama_' + memory.level, memory.moves, true);
+            renderMemory();
+            setStatus('🏆 ¡Memorama completo en ' + memory.moves + ' movimientos y ' + seconds + 's!');
+            return;
+          }
+        } else {
+          memory.lock = true;
+          renderMemory();
+          setTimeout(function () {
+            a.open = b.open = false;
+            memory.open = [];
+            memory.lock = false;
+            if (current === 'memorama') renderMemory();
+          }, 750);
+          return;
+        }
+      }
+      renderMemory();
+    }
+
+    /* ================= GATO ================= */
+    var gato = { board: Array(9).fill(''), over: false, wins: 0, losses: 0, draws: 0, difficulty: 2 };
+    function gatoWinner(board) {
+      var lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+      for (var i = 0; i < lines.length; i++) {
+        var a = lines[i][0], b = lines[i][1], c = lines[i][2];
+        if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+          return { winner: board[a], line: lines[i] };
+        }
+      }
+      return board.every(Boolean) ? { winner: 'draw', line: [] } : null;
+    }
+    function gatoMinimax(board, isMax) {
+      var result = gatoWinner(board);
+      if (result) return result.winner === 'O' ? 10 : result.winner === 'X' ? -10 : 0;
+      var bestScore = isMax ? -Infinity : Infinity;
+      for (var i = 0; i < 9; i++) {
+        if (board[i]) continue;
+        board[i] = isMax ? 'O' : 'X';
+        var score = gatoMinimax(board, !isMax);
+        board[i] = '';
+        bestScore = isMax ? Math.max(bestScore, score) : Math.min(bestScore, score);
+      }
+      return bestScore;
+    }
+    function gatoAi() {
+      var empty = [];
+      gato.board.forEach(function (v, i) { if (!v) empty.push(i); });
+      if (!empty.length) return;
+      var choice;
+      if (gato.difficulty === 1 && Math.random() < 0.65) {
+        choice = empty[Math.floor(Math.random() * empty.length)];
+      } else {
+        var bestScore = -Infinity;
+        empty.forEach(function (i) {
+          gato.board[i] = 'O';
+          var score = gatoMinimax(gato.board, false) + (gato.difficulty === 2 ? Math.random() * 4 : 0);
+          gato.board[i] = '';
+          if (score > bestScore) { bestScore = score; choice = i; }
+        });
+      }
+      gato.board[choice] = 'O';
+    }
+    function renderGato() {
+      clearBoard();
+      var result = gatoWinner(gato.board);
+      var grid = el('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:300px;margin:0 auto;';
+      gato.board.forEach(function (value, i) {
+        var b = el('button', '', value === 'X' ? '✖' : value === 'O' ? '⭕' : '');
+        b.type = 'button';
+        var winning = result && result.line.indexOf(i) !== -1;
+        b.style.cssText = 'aspect-ratio:1;border-radius:18px;font-size:42px;font-weight:900;cursor:pointer;' +
+          'background:' + (winning ? 'rgba(57,255,20,.2)' : 'rgba(255,255,255,.05)') + ';' +
+          'border:2px solid ' + (winning ? 'rgba(57,255,20,.7)' : 'rgba(0,240,255,.28)') + ';' +
+          'color:' + (value === 'X' ? '#00f0ff' : '#ff007f') + ';';
+        b.addEventListener('click', function () {
+          if (gato.over || gato.board[i]) return;
+          gato.board[i] = 'X';
+          var after = gatoWinner(gato.board);
+          if (!after) gatoAi();
+          after = gatoWinner(gato.board);
+          if (after) {
+            gato.over = true;
+            if (after.winner === 'X') gato.wins++;
+            else if (after.winner === 'O') gato.losses++;
+            else gato.draws++;
+          }
+          renderGato();
+        });
+        grid.appendChild(b);
+      });
+      boardEl.appendChild(grid);
+      if (result) {
+        setStatus(result.winner === 'X' ? '🏆 ¡Ganaste el gato!'
+          : result.winner === 'O' ? '🤖 Ganó la computadora' : '🤝 Empate');
+      } else setStatus('⭕ Tu turno: eres ✖');
+      setScore('Ganadas ' + gato.wins + ' · Perdidas ' + gato.losses + ' · Empates ' + gato.draws);
+      [[1, 'Fácil'], [2, 'Normal'], [3, 'Imposible']].forEach(function (opt) {
+        controlsEl.appendChild(btn(opt[1], function () {
+          gato.difficulty = opt[0]; renderGato();
+        }, gato.difficulty === opt[0]));
+      });
+      controlsEl.appendChild(btn('✨ Nueva ronda', function () {
+        gato.board = Array(9).fill(''); gato.over = false; renderGato();
+      }));
+    }
+
+    /* ================= SUDOKU ================= */
+    var sudoku = { puzzle: [], solution: [], selected: null, difficulty: 40, errors: 0 };
+    function sudokuSolved() {
+      var base = [1,2,3,4,5,6,7,8,9].sort(function () { return Math.random() - 0.5; });
+      var rows = [0,1,2].sort(function () { return Math.random() - 0.5; });
+      var cols = [0,1,2].sort(function () { return Math.random() - 0.5; });
+      var grid = [];
+      for (var r = 0; r < 9; r++) {
+        var row = [];
+        var band = rows[Math.floor(r / 3)], within = r % 3;
+        for (var c = 0; c < 9; c++) {
+          var stack = cols[Math.floor(c / 3)], withinC = c % 3;
+          var pattern = (band * 3 + within + stack + withinC * 3) % 9;
+          // Patrón clásico de sudoku válido con bandas/pilas barajadas.
+          pattern = (within * 3 + Math.floor(within / 1) + band + stack * 3 + withinC) % 9;
+          row.push(base[pattern]);
+        }
+        grid.push(row);
+      }
+      // Verificación de seguridad: si el patrón no valida, usa el patrón canónico.
+      if (!sudokuValidGrid(grid)) {
+        grid = [];
+        for (var rr = 0; rr < 9; rr++) {
+          var canonical = [];
+          for (var cc = 0; cc < 9; cc++) {
+            canonical.push(base[(rr * 3 + Math.floor(rr / 3) + cc) % 9]);
+          }
+          grid.push(canonical);
+        }
+      }
+      return grid;
+    }
+    function sudokuValidGrid(grid) {
+      function ok(values) {
+        return values.slice().sort().join('') === '123456789';
+      }
+      for (var i = 0; i < 9; i++) {
+        if (!ok(grid[i])) return false;
+        if (!ok(grid.map(function (row) { return row[i]; }))) return false;
+        var box = [];
+        for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
+          box.push(grid[Math.floor(i / 3) * 3 + r][(i % 3) * 3 + c]);
+        }
+        if (!ok(box)) return false;
+      }
+      return true;
+    }
+    function startSudoku() {
+      sudoku.solution = sudokuSolved();
+      sudoku.puzzle = sudoku.solution.map(function (row) { return row.slice(); });
+      var cells = [];
+      for (var i = 0; i < 81; i++) cells.push(i);
+      cells.sort(function () { return Math.random() - 0.5; });
+      for (var j = 0; j < sudoku.difficulty; j++) {
+        sudoku.puzzle[Math.floor(cells[j] / 9)][cells[j] % 9] = 0;
+      }
+      sudoku.fixed = sudoku.puzzle.map(function (row) {
+        return row.map(function (v) { return v !== 0; });
+      });
+      sudoku.selected = null;
+      sudoku.errors = 0;
+      renderSudoku();
+    }
+    function renderSudoku() {
+      clearBoard();
+      var grid = el('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(9,1fr);border:2px solid rgba(0,240,255,.45);border-radius:12px;overflow:hidden;';
+      var complete = true;
+      for (var r = 0; r < 9; r++) for (var c = 0; c < 9; c++) {
+        (function (rr, cc) {
+          var value = sudoku.puzzle[rr][cc];
+          if (!value) complete = false;
+          var wrong = value && value !== sudoku.solution[rr][cc];
+          var b = el('button', '', value ? String(value) : '');
+          b.type = 'button';
+          b.style.cssText = 'aspect-ratio:1;border:0;padding:0;cursor:pointer;font-weight:800;font-size:clamp(14px,4.5vw,20px);' +
+            'background:' + (sudoku.selected && sudoku.selected[0] === rr && sudoku.selected[1] === cc
+              ? 'rgba(250,255,0,.28)' : (Math.floor(rr / 3) + Math.floor(cc / 3)) % 2
+                ? 'rgba(255,255,255,.045)' : 'rgba(255,255,255,.1)') + ';' +
+            'color:' + (wrong ? '#ff007f' : sudoku.fixed[rr][cc] ? '#ffffff' : '#00f0ff') + ';' +
+            'border-right:' + (cc % 3 === 2 && cc < 8 ? '2px' : '1px') + ' solid rgba(255,255,255,.16);' +
+            'border-bottom:' + (rr % 3 === 2 && rr < 8 ? '2px' : '1px') + ' solid rgba(255,255,255,.16);';
+          b.addEventListener('click', function () {
+            sudoku.selected = [rr, cc];
+            renderSudoku();
+          });
+          grid.appendChild(b);
+        })(r, c);
+      }
+      boardEl.appendChild(grid);
+      var pad = el('div');
+      pad.style.cssText = 'display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px;';
+      for (var n = 1; n <= 9; n++) {
+        (function (num) {
+          pad.appendChild(btn(String(num), function () {
+            if (!sudoku.selected) return;
+            var r = sudoku.selected[0], c = sudoku.selected[1];
+            if (sudoku.fixed[r][c]) return;
+            sudoku.puzzle[r][c] = num;
+            if (num !== sudoku.solution[r][c]) sudoku.errors++;
+            renderSudoku();
+          }));
+        })(n);
+      }
+      pad.appendChild(btn('⌫', function () {
+        if (!sudoku.selected) return;
+        var r = sudoku.selected[0], c = sudoku.selected[1];
+        if (!sudoku.fixed[r][c]) sudoku.puzzle[r][c] = 0;
+        renderSudoku();
+      }));
+      boardEl.appendChild(pad);
+      var solved = complete && sudoku.puzzle.every(function (row, r) {
+        return row.every(function (v, c) { return v === sudoku.solution[r][c]; });
+      });
+      setStatus(solved ? '🏆 ¡Sudoku resuelto!' : '🔢 Toca una casilla y luego un número');
+      setScore('Errores: ' + sudoku.errors);
+      [[32, 'Fácil'], [40, 'Normal'], [50, 'Difícil']].forEach(function (opt) {
+        controlsEl.appendChild(btn(opt[1], function () {
+          sudoku.difficulty = opt[0]; startSudoku();
+        }, sudoku.difficulty === opt[0]));
+      });
+      controlsEl.appendChild(btn('✨ Nuevo sudoku', startSudoku));
+      controlsEl.appendChild(btn('💡 Pista', function () {
+        var empty = [];
+        sudoku.puzzle.forEach(function (row, r) {
+          row.forEach(function (v, c) { if (v !== sudoku.solution[r][c]) empty.push([r, c]); });
+        });
+        if (!empty.length) return;
+        var pick = empty[Math.floor(Math.random() * empty.length)];
+        sudoku.puzzle[pick[0]][pick[1]] = sudoku.solution[pick[0]][pick[1]];
+        sudoku.selected = pick;
+        renderSudoku();
+      }));
+    }
+
+    /* ================= SECUENCIA (memoria) ================= */
+    var sequence = { pattern: [], input: [], playing: false, level: 0 };
+    var SEQ_COLORS = [
+      { name: 'verde', bg: '#16a34a', glow: '#39ff14' },
+      { name: 'rojo', bg: '#dc2626', glow: '#ff007f' },
+      { name: 'amarillo', bg: '#ca8a04', glow: '#faff00' },
+      { name: 'azul', bg: '#2563eb', glow: '#00f0ff' }
+    ];
+    function renderSequence(active) {
+      clearBoard();
+      var grid = el('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,1fr);gap:10px;max-width:280px;margin:0 auto;';
+      SEQ_COLORS.forEach(function (color, i) {
+        var b = el('button');
+        b.type = 'button';
+        b.style.cssText = 'aspect-ratio:1;border-radius:22px;cursor:pointer;border:3px solid rgba(255,255,255,.16);' +
+          'background:' + color.bg + ';opacity:' + (active === i ? '1' : '.55') + ';' +
+          'box-shadow:' + (active === i ? '0 0 34px ' + color.glow : 'none') + ';transition:all .15s;';
+        b.addEventListener('click', function () { sequenceTap(i); });
+        grid.appendChild(b);
+      });
+      boardEl.appendChild(grid);
+      setScore('Récord: nivel ' + (best('secuencia') || 0));
+      controlsEl.appendChild(btn(sequence.pattern.length ? '🔄 Reiniciar' : '▶ Empezar', startSequence));
+    }
+    function startSequence() {
+      sequence.pattern = [];
+      sequence.level = 0;
+      nextSequenceLevel();
+    }
+    function nextSequenceLevel() {
+      sequence.level++;
+      sequence.pattern.push(Math.floor(Math.random() * 4));
+      sequence.input = [];
+      sequence.playing = true;
+      renderSequence(-1);
+      setStatus('🧠 Nivel ' + sequence.level + ': memoriza la secuencia…');
+      sequence.pattern.forEach(function (value, i) {
+        setTimeout(function () {
+          if (current !== 'secuencia') return;
+          renderSequence(value);
+          setStatus('🧠 Nivel ' + sequence.level + ': memoriza la secuencia…');
+          setTimeout(function () {
+            if (current === 'secuencia') renderSequence(-1);
+          }, 420);
+        }, 650 * (i + 1));
+      });
+      setTimeout(function () {
+        sequence.playing = false;
+        if (current === 'secuencia') {
+          renderSequence(-1);
+          setStatus('👆 Tu turno: repite los ' + sequence.pattern.length + ' colores');
+        }
+      }, 650 * sequence.pattern.length + 550);
+    }
+    function sequenceTap(i) {
+      if (sequence.playing || !sequence.pattern.length) return;
+      renderSequence(i);
+      setTimeout(function () { if (current === 'secuencia') renderSequence(-1); }, 220);
+      sequence.input.push(i);
+      var pos = sequence.input.length - 1;
+      if (sequence.input[pos] !== sequence.pattern[pos]) {
+        best('secuencia', sequence.level - 1);
+        setStatus('💥 Fallaste en el nivel ' + sequence.level + '. ¡Otra vez!');
+        sequence.pattern = [];
+        sequence.level = 0;
+        setTimeout(function () { if (current === 'secuencia') renderSequence(-1); }, 900);
+        return;
+      }
+      if (sequence.input.length === sequence.pattern.length) {
+        best('secuencia', sequence.level);
+        setStatus('✅ ¡Bien! Siguiente nivel…');
+        setTimeout(nextSequenceLevel, 800);
+      }
+    }
+
+    /* ================= CÁLCULO MENTAL ================= */
+    var calc = { answer: 0, score: 0, streak: 0, round: 0, timer: null, endsAt: 0, playing: false };
+    function calcQuestion() {
+      var ops = ['+', '−', '×'];
+      var op = ops[Math.floor(Math.random() * ops.length)];
+      var a, b;
+      if (op === '×') { a = 3 + Math.floor(Math.random() * 10); b = 3 + Math.floor(Math.random() * 10); calc.answer = a * b; }
+      else if (op === '−') { a = 15 + Math.floor(Math.random() * 85); b = Math.floor(Math.random() * a); calc.answer = a - b; }
+      else { a = 12 + Math.floor(Math.random() * 88); b = 12 + Math.floor(Math.random() * 88); calc.answer = a + b; }
+      return a + ' ' + op + ' ' + b + ' = ?';
+    }
+    function startCalc() {
+      clearInterval(calc.timer);
+      calc.score = 0; calc.streak = 0; calc.round = 0; calc.playing = true;
+      calc.endsAt = Date.now() + 60000;
+      nextCalcQuestion();
+      calc.timer = setInterval(function () {
+        if (current !== 'calculo') { clearInterval(calc.timer); return; }
+        var left = Math.max(0, Math.ceil((calc.endsAt - Date.now()) / 1000));
+        var timerEl = document.getElementById('games-calc-timer');
+        if (timerEl) timerEl.textContent = '⏱ ' + left + 's';
+        if (left <= 0) {
+          clearInterval(calc.timer);
+          calc.playing = false;
+          best('calculo', calc.score);
+          renderCalc('🏁 Tiempo: ' + calc.score + ' puntos');
+        }
+      }, 250);
+    }
+    function nextCalcQuestion() {
+      calc.round++;
+      renderCalc(calcQuestion());
+    }
+    function renderCalc(question) {
+      clearBoard();
+      var wrap = el('div');
+      wrap.style.cssText = 'text-align:center;padding:10px 0;';
+      var timer = el('div', '', calc.playing ? '⏱ 60s' : '');
+      timer.id = 'games-calc-timer';
+      timer.style.cssText = 'color:#faff00;font-weight:800;font-size:14px;min-height:20px;';
+      var q = el('div', '', question);
+      q.style.cssText = 'color:#fff;font-weight:900;font-size:42px;margin:12px 0;';
+      wrap.appendChild(timer);
+      wrap.appendChild(q);
+      if (calc.playing) {
+        var options = [calc.answer];
+        while (options.length < 4) {
+          var candidate = calc.answer + [-20, -10, -5, -2, -1, 1, 2, 5, 10, 20][Math.floor(Math.random() * 10)];
+          if (candidate >= 0 && options.indexOf(candidate) === -1) options.push(candidate);
+        }
+        options.sort(function () { return Math.random() - 0.5; });
+        var grid = el('div');
+        grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-width:280px;margin:0 auto;';
+        options.forEach(function (value) {
+          var b = btn(String(value), function () {
+            if (!calc.playing) return;
+            if (value === calc.answer) {
+              calc.streak++;
+              calc.score += 10 + Math.min(20, calc.streak * 2);
+            } else {
+              calc.streak = 0;
+              calc.score = Math.max(0, calc.score - 5);
+            }
+            nextCalcQuestion();
+          });
+          b.style.cssText += 'font-size:20px;padding:14px 0;';
+          grid.appendChild(b);
+        });
+        wrap.appendChild(grid);
+      }
+      boardEl.appendChild(wrap);
+      setStatus(calc.playing ? '➗ Puntos: ' + calc.score + ' · Racha: ' + calc.streak : '➗ Cálculo mental en 60 segundos');
+      setScore('Récord: ' + (best('calculo') || 0) + ' puntos');
+      controlsEl.appendChild(btn(calc.playing ? '🔄 Reiniciar' : '▶ Empezar (60s)', startCalc));
+    }
+
+    /* ================= NAVEGACIÓN ================= */
+    function openGame(id) {
+      current = id;
+      clearInterval(memory.timer);
+      clearInterval(calc.timer);
+      calc.playing = false;
+      sequence.playing = false;
+      Array.prototype.forEach.call(tabsEl.children, function (tab) {
+        var active = tab.dataset.game === id;
+        tab.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ' +
+          (active ? 'bg-[#ff007f]/20 text-[#ff007f] border-[#ff007f]/40'
+                  : 'bg-gray-800/60 text-gray-300 border-gray-700/60 hover:bg-gray-700/60');
+      });
+      if (id === 'ajedrez') startChess();
+      else if (id === 'memorama') startMemory();
+      else if (id === 'gato') renderGato();
+      else if (id === 'sudoku') startSudoku();
+      else if (id === 'secuencia') { sequence.pattern = []; sequence.level = 0; renderSequence(-1); setStatus('🧠 Memoriza y repite la secuencia de colores'); }
+      else if (id === 'calculo') renderCalc('¿Listo?');
+    }
+    function initGames() {
+      tabsEl = document.getElementById('games-tabs');
+      statusEl = document.getElementById('games-status');
+      boardEl = document.getElementById('games-board');
+      controlsEl = document.getElementById('games-controls');
+      scoreEl = document.getElementById('games-score');
+      if (!tabsEl || !boardEl) return;
+      GAMES.forEach(function (game) {
+        var tab = btn(game.label, function () { openGame(game.id); }, game.id === current);
+        tab.dataset.game = game.id;
+        tabsEl.appendChild(tab);
+      });
+      openGame('ajedrez');
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initGames);
+    } else {
+      initGames();
+    }
+  })();
+  </script>
+
 </body>
 </html>
