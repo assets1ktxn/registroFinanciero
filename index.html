@@ -3974,12 +3974,15 @@
                 <i data-lucide="brain" class="w-3.5 h-3.5 text-[#ff007f]"></i> Minijuegos Mentales
                 <span class="normal-case tracking-normal text-[10px] font-bold text-[#39ff14] bg-[#39ff14]/10 border border-[#39ff14]/25 rounded-full px-2 py-0.5">offline</span>
               </h3>
+              <div class="flex items-center gap-1.5">
+              <button type="button" class="games-fullscreen-btn" title="Jugar en pantalla completa" onclick="window.toggleGamesFullscreen()">⛶ Pantalla completa</button>
               <button type="button" class="widget-collapse-btn" title="Compactar / expandir" onclick="window.toggleWidgetSection('games-section', this)">
                 <i data-lucide="chevron-down" class="widget-collapse-icon"></i>
               </button>
+              </div>
             </div>
             <div class="widget-collapsible-body"><div>
-              <div class="rounded-2xl p-3 border border-gray-800/80 bg-gray-950/40">
+              <div id="games-play-area" class="rounded-2xl p-3 border border-gray-800/80 bg-gray-950/40">
                 <div id="games-tabs" class="flex flex-wrap gap-1.5 mb-3"></div>
                 <div id="games-status" class="text-center text-sm font-bold text-white mb-2 min-h-[20px]"></div>
                 <div id="games-board" class="mx-auto" style="max-width:340px;"></div>
@@ -21165,7 +21168,158 @@
     }
   })();
   </script>
-  <!-- ===== MINIJUEGOS MENTALES: ajedrez, memorama, gato, sudoku, secuencia y cálculo (100% offline) ===== -->
+  <style>
+    /* ===== MINIJUEGOS: interfaz premium neón retro + pantalla completa + ajedrez 3D ===== */
+    #games-play-area {
+      position: relative;
+      background:
+        radial-gradient(120% 90% at 50% 0%, rgba(112,0,255,.28), transparent 55%),
+        radial-gradient(90% 70% at 85% 100%, rgba(255,0,127,.20), transparent 55%),
+        radial-gradient(80% 60% at 10% 100%, rgba(0,240,255,.16), transparent 55%),
+        linear-gradient(180deg, rgba(17,24,39,.92), rgba(3,7,18,.96));
+      border: 1px solid rgba(0,240,255,.28) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 18px 45px rgba(0,0,0,.5), 0 0 32px rgba(112,0,255,.18);
+      overflow: hidden;
+    }
+    #games-play-area::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .35;
+      background:
+        linear-gradient(rgba(0,240,255,.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,0,127,.06) 1px, transparent 1px);
+      background-size: 28px 28px;
+      mask-image: linear-gradient(180deg, black, transparent 75%);
+      -webkit-mask-image: linear-gradient(180deg, black, transparent 75%);
+    }
+    #games-play-area > * { position: relative; z-index: 1; }
+    #games-tabs { justify-content: center; }
+    #games-tabs button, #games-controls button {
+      border-radius: 999px !important;
+      padding: 7px 13px !important;
+      font-size: 12px !important;
+      letter-spacing: .02em;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12);
+      transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+    }
+    #games-tabs button:hover, #games-controls button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px rgba(0,0,0,.45), 0 0 16px rgba(0,240,255,.25), inset 0 1px 0 rgba(255,255,255,.16);
+    }
+    #games-tabs button:active, #games-controls button:active { transform: scale(.96); }
+    #games-status {
+      font-size: 15px !important;
+      text-shadow: 0 0 18px rgba(0,240,255,.45);
+      background: linear-gradient(90deg, transparent, rgba(112,0,255,.22), transparent);
+      border-radius: 999px; padding: 6px 10px;
+    }
+    #games-score { color: #9ca3af !important; font-weight: 600; }
+    #games-board { filter: drop-shadow(0 16px 28px rgba(0,0,0,.45)); }
+    .games-fullscreen-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 11px; border-radius: 999px; cursor: pointer;
+      font-size: 11px; font-weight: 800; color: #00f0ff;
+      background: linear-gradient(90deg, rgba(112,0,255,.35), rgba(255,0,127,.28));
+      border: 1px solid rgba(0,240,255,.45);
+      box-shadow: 0 0 16px rgba(0,240,255,.22), inset 0 1px 0 rgba(255,255,255,.18);
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .games-fullscreen-btn:hover { transform: translateY(-1px); box-shadow: 0 0 24px rgba(255,0,127,.35); }
+    #games-play-area:fullscreen, #games-play-area.games-fake-fullscreen {
+      background:
+        radial-gradient(120% 90% at 50% 0%, rgba(112,0,255,.35), transparent 55%),
+        radial-gradient(90% 70% at 85% 100%, rgba(255,0,127,.25), transparent 55%),
+        linear-gradient(180deg, #0b1023, #030712);
+      padding: 18px !important;
+      overflow-y: auto;
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    #games-play-area.games-fake-fullscreen {
+      position: fixed; inset: 0; z-index: 2147483000; border-radius: 0 !important;
+    }
+    #games-play-area:fullscreen #games-board,
+    #games-play-area.games-fake-fullscreen #games-board {
+      max-width: min(92vw, 68vh, 640px) !important; width: 100%;
+    }
+    #games-play-area:fullscreen #games-status,
+    #games-play-area.games-fake-fullscreen #games-status { font-size: 18px !important; }
+    /* Ajedrez 3D estilo Windows 7 (Chess Titans) */
+    .chess3d-scene {
+      perspective: 950px;
+      padding: 34px 8px 46px;
+      background:
+        radial-gradient(90% 70% at 50% 18%, rgba(250,255,0,.14), transparent 55%),
+        radial-gradient(80% 60% at 50% 105%, rgba(0,240,255,.22), transparent 60%);
+      border-radius: 18px;
+    }
+    .chess3d-board {
+      display: grid; grid-template-columns: repeat(8, 1fr);
+      transform: rotateX(42deg);
+      transform-style: preserve-3d;
+      border-radius: 10px;
+      padding: 10px;
+      background: linear-gradient(145deg, #8a5a2b, #5b3a17 45%, #2f1d0a);
+      box-shadow:
+        0 34px 42px rgba(0,0,0,.65),
+        0 12px 0 #241505,
+        inset 0 2px 3px rgba(255,220,160,.55),
+        inset 0 -4px 8px rgba(0,0,0,.6);
+    }
+    .chess3d-square {
+      aspect-ratio: 1; border: 0; padding: 0; cursor: pointer; position: relative;
+      display: flex; align-items: center; justify-content: center;
+      transform-style: preserve-3d;
+      font-size: clamp(24px, 8vw, 42px); line-height: 1;
+    }
+    .chess3d-light {
+      background: linear-gradient(145deg, #f7ead0, #e6cf9f 55%, #cdb078);
+      box-shadow: inset 0 1px 2px rgba(255,255,255,.85), inset 0 -2px 4px rgba(120,85,30,.35);
+    }
+    .chess3d-dark {
+      background: linear-gradient(145deg, #9a6a35, #6f4a20 55%, #4a2f12);
+      box-shadow: inset 0 1px 2px rgba(255,220,170,.35), inset 0 -3px 6px rgba(0,0,0,.55);
+    }
+    .chess3d-selected { background: linear-gradient(145deg, #fff59d, #faff00 60%, #d4c400) !important; }
+    .chess3d-check { background: linear-gradient(145deg, #ff8fb8, #ff007f 60%, #a30052) !important; }
+    .chess3d-piece {
+      display: block;
+      transform: rotateX(-42deg) translateY(-16%) translateZ(16px);
+      transform-origin: 50% 85%;
+      pointer-events: none;
+      transition: transform .18s ease;
+    }
+    .chess3d-square:hover .chess3d-piece {
+      transform: rotateX(-42deg) translateY(-24%) translateZ(24px) scale(1.08);
+    }
+    .chess3d-white {
+      color: #ffffff;
+      text-shadow:
+        0 1px 0 #d7dde8, 0 2px 0 #b9c2d4, 0 3px 0 #93a1ba, 0 4px 0 #6f7f9c,
+        0 6px 4px rgba(0,0,0,.55), 0 10px 14px rgba(0,0,0,.5);
+    }
+    .chess3d-black {
+      color: #1b2436;
+      text-shadow:
+        0 1px 0 #3b4a68, 0 2px 0 #2a3752, 0 3px 0 #1a2438, 0 4px 0 #0d1424,
+        0 6px 4px rgba(0,0,0,.65), 0 10px 14px rgba(0,0,0,.55);
+    }
+    .chess3d-dot {
+      position: absolute; width: 30%; height: 30%; border-radius: 999px;
+      background: radial-gradient(circle at 35% 30%, #c6ffb8, #39ff14 65%);
+      box-shadow: 0 0 14px rgba(57,255,20,.95), 0 4px 8px rgba(0,0,0,.45);
+      transform: translateZ(8px); pointer-events: none;
+    }
+    .chess3d-capture {
+      position: absolute; inset: 5%; border-radius: 999px;
+      border: 4px solid rgba(57,255,20,.95);
+      box-shadow: 0 0 16px rgba(57,255,20,.8), inset 0 0 12px rgba(57,255,20,.45);
+      transform: translateZ(8px); pointer-events: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .chess3d-board { transform: rotateX(24deg); }
+      .chess3d-piece { transform: rotateX(-24deg) translateY(-10%); transition: none; }
+    }
+  </style>
+  <!-- ===== MINIJUEGOS MENTALES: ajedrez 3D, memorama, gato, sudoku, secuencia y cálculo (100% offline) ===== -->
   <script>
   (function () {
     var tabsEl, statusEl, boardEl, controlsEl, scoreEl;
@@ -21226,7 +21380,7 @@
       }
       return { board: board, turn: 'w', castling: { wK: 1, wQ: 1, bK: 1, bQ: 1 },
                enPassant: null, halfmove: 0, selected: null, legal: [], over: false,
-               history: [], difficulty: 2, flipped: false };
+               history: [], difficulty: 2, flipped: false, mode: 'ai', autoFlip: false };
     }
     function inside(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
     function opponent(color) { return color === 'w' ? 'b' : 'w'; }
@@ -21448,7 +21602,8 @@
         localStorage.setItem('games_chess', JSON.stringify({
           board: chess.board, turn: chess.turn, castling: chess.castling,
           enPassant: chess.enPassant, halfmove: chess.halfmove,
-          difficulty: chess.difficulty, flipped: chess.flipped, over: chess.over
+          difficulty: chess.difficulty, flipped: chess.flipped, over: chess.over,
+          mode: chess.mode, autoFlip: chess.autoFlip
         }));
       } catch (e) {}
     }
@@ -21462,6 +21617,8 @@
           state.halfmove = saved.halfmove || 0;
           state.difficulty = saved.difficulty || 2;
           state.flipped = !!saved.flipped; state.over = !!saved.over;
+          state.mode = saved.mode === 'local' ? 'local' : 'ai';
+          state.autoFlip = !!saved.autoFlip;
           return state;
         }
       } catch (e) {}
@@ -21472,18 +21629,24 @@
       var check = inCheck(chess, chess.turn);
       if (!moves.length) {
         chess.over = true;
-        if (check) return chess.turn === 'w' ? '♚ ¡Jaque mate! Ganó la computadora' : '🏆 ¡Jaque mate! ¡Ganaste!';
+        if (check) {
+          if (chess.mode === 'local') return chess.turn === 'w' ? '♚ ¡Jaque mate! Ganaron las negras' : '🏆 ¡Jaque mate! Ganaron las blancas';
+          return chess.turn === 'w' ? '♚ ¡Jaque mate! Ganó la computadora' : '🏆 ¡Jaque mate! ¡Ganaste!';
+        }
         return '🤝 Tablas por rey ahogado';
       }
       if (chess.halfmove >= 100) { chess.over = true; return '🤝 Tablas (50 jugadas sin captura)'; }
       chess.over = false;
+      if (chess.mode === 'local') {
+        return (check ? '⚠️ ¡Jaque! ' : '') + (chess.turn === 'w' ? '♟ Turno de las blancas' : '♞ Turno de las negras');
+      }
       if (chess.turn === 'w') return check ? '⚠️ ¡Jaque! Te toca mover' : '♟ Tu turno (blancas)';
       return check ? '⚠️ ¡Jaque a la computadora!' : '🤖 Pensando…';
     }
     function renderChess() {
       clearBoard();
-      var grid = el('div');
-      grid.style.cssText = 'display:grid;grid-template-columns:repeat(8,1fr);border-radius:12px;overflow:hidden;border:2px solid rgba(0,240,255,.35);box-shadow:0 8px 30px rgba(0,0,0,.45);';
+      var scene = el('div', 'chess3d-scene');
+      var grid = el('div', 'chess3d-board');
       var legalTargets = {};
       chess.legal.forEach(function (m) { legalTargets[m.to[0] + ',' + m.to[1]] = m; });
       var kingPos = inCheck(chess, chess.turn) ? findKing(chess, chess.turn) : null;
@@ -21491,75 +21654,97 @@
         var r = chess.flipped ? 7 - Math.floor(i / 8) : Math.floor(i / 8);
         var c = chess.flipped ? 7 - (i % 8) : i % 8;
         var piece = chess.board[r][c];
-        var square = el('button');
+        var square = el('button', 'chess3d-square ' + ((r + c) % 2 === 0 ? 'chess3d-light' : 'chess3d-dark'));
         square.type = 'button';
-        var light = (r + c) % 2 === 0;
-        var bg = light ? '#e8dcc3' : '#7c5cbf';
-        if (chess.selected && chess.selected[0] === r && chess.selected[1] === c) bg = '#faff00';
-        else if (kingPos && kingPos[0] === r && kingPos[1] === c) bg = '#ff007f';
-        square.style.cssText = 'aspect-ratio:1;border:0;padding:0;cursor:pointer;position:relative;background:' + bg + ';' +
-          'font-size:clamp(22px,7vw,34px);line-height:1;display:flex;align-items:center;justify-content:center;';
+        if (chess.selected && chess.selected[0] === r && chess.selected[1] === c) square.className += ' chess3d-selected';
+        else if (kingPos && kingPos[0] === r && kingPos[1] === c) square.className += ' chess3d-check';
         if (piece) {
-          var glyph = el('span', '', CHESS_GLYPH[piece.t]);
-          glyph.style.cssText = piece.c === 'w'
-            ? 'color:#ffffff;text-shadow:0 0 3px #000,0 2px 3px rgba(0,0,0,.7);'
-            : 'color:#111827;text-shadow:0 0 3px rgba(255,255,255,.55);';
-          square.appendChild(glyph);
+          square.appendChild(el('span', 'chess3d-piece ' + (piece.c === 'w' ? 'chess3d-white' : 'chess3d-black'), CHESS_GLYPH[piece.t]));
         }
         if (legalTargets[r + ',' + c]) {
-          var dot = el('span');
-          dot.style.cssText = 'position:absolute;width:28%;height:28%;border-radius:999px;background:rgba(57,255,20,.75);box-shadow:0 0 10px rgba(57,255,20,.9);pointer-events:none;';
-          if (piece) dot.style.cssText += 'width:88%;height:88%;background:transparent;border:3px solid rgba(57,255,20,.9);';
-          square.appendChild(dot);
+          square.appendChild(el('span', piece ? 'chess3d-capture' : 'chess3d-dot'));
         }
         (function (rr, cc) {
           square.addEventListener('click', function () { chessTap(rr, cc); });
         })(r, c);
         grid.appendChild(square);
       }
-      boardEl.appendChild(grid);
+      scene.appendChild(grid);
+      boardEl.appendChild(scene);
       setStatus(chessStatus());
-      setScore('Toca una pieza blanca y luego su destino · coronación automática a dama');
-      [1, 2, 3].forEach(function (level) {
-        controlsEl.appendChild(btn(['Fácil', 'Normal', 'Difícil'][level - 1], function () {
-          chess.difficulty = level; chessSave(); renderChess();
-        }, chess.difficulty === level));
-      });
+      setScore(chess.mode === 'local'
+        ? '1 vs 1 en este dispositivo: cada quien mueve sus piezas · coronación automática a dama'
+        : 'Toca una pieza blanca y luego su destino · coronación automática a dama');
+      controlsEl.appendChild(btn('🤖 Vs computadora', function () {
+        chess.mode = 'ai'; chess.selected = null; chess.legal = [];
+        chessSave(); renderChess();
+        if (!chess.over && chess.turn === 'b') {
+          setTimeout(function () {
+            if (current === 'ajedrez' && chess.mode === 'ai' && chess.turn === 'b' && !chess.over) {
+              var ai = chessAiMove();
+              if (ai) chessDoMove(ai);
+            }
+          }, 400);
+        }
+      }, chess.mode === 'ai'));
+      controlsEl.appendChild(btn('👥 1 vs 1 aquí', function () {
+        chess.mode = 'local'; chess.selected = null; chess.legal = [];
+        chessSave(); renderChess();
+      }, chess.mode === 'local'));
+      if (chess.mode === 'ai') {
+        [1, 2, 3].forEach(function (level) {
+          controlsEl.appendChild(btn(['Fácil', 'Normal', 'Difícil'][level - 1], function () {
+            chess.difficulty = level; chessSave(); renderChess();
+          }, chess.difficulty === level));
+        });
+      } else {
+        controlsEl.appendChild(btn(chess.autoFlip ? '🔄 Giro automático: sí' : '🔄 Giro automático: no', function () {
+          chess.autoFlip = !chess.autoFlip; chessSave(); renderChess();
+        }, chess.autoFlip));
+      }
       controlsEl.appendChild(btn('↩ Deshacer', function () {
         if (chess.history.length) {
           var prev = chess.history.pop();
           var difficulty = chess.difficulty, flipped = chess.flipped;
+          var mode = chess.mode, autoFlip = chess.autoFlip;
           chess = prev; chess.difficulty = difficulty; chess.flipped = flipped;
+          chess.mode = mode; chess.autoFlip = autoFlip;
           chess.selected = null; chess.legal = []; chess.over = false;
           chessSave(); renderChess();
         }
       }));
-      controlsEl.appendChild(btn('🔄 Girar', function () {
+      controlsEl.appendChild(btn('🔄 Girar tablero', function () {
         chess.flipped = !chess.flipped; chessSave(); renderChess();
       }));
       controlsEl.appendChild(btn('✨ Nueva partida', function () {
         var difficulty = chess.difficulty, flipped = chess.flipped;
+        var mode = chess.mode, autoFlip = chess.autoFlip;
         chess = chessInitial(); chess.difficulty = difficulty; chess.flipped = flipped;
+        chess.mode = mode; chess.autoFlip = autoFlip;
         chessSave(); renderChess();
       }));
     }
     function chessDoMove(move) {
       chess.history.push(cloneState(chess));
       var difficulty = chess.difficulty, flipped = chess.flipped, history = chess.history;
+      var mode = chess.mode, autoFlip = chess.autoFlip;
       var next = applyMove(chess, move);
       chess = next;
-      chess.difficulty = difficulty; chess.flipped = flipped; chess.history = history;
+      chess.difficulty = difficulty; chess.history = history;
+      chess.mode = mode; chess.autoFlip = autoFlip;
+      chess.flipped = (mode === 'local' && autoFlip) ? chess.turn === 'b' : flipped;
       chess.selected = null; chess.legal = []; chess.over = false;
       chessSave();
       renderChess();
     }
     function chessTap(r, c) {
-      if (chess.over || chess.turn !== 'w') return;
+      if (chess.over) return;
+      if (chess.mode === 'ai' && chess.turn !== 'w') return;
       var target = null;
       chess.legal.forEach(function (m) { if (m.to[0] === r && m.to[1] === c) target = m; });
       if (target) {
         chessDoMove(target);
-        if (!chess.over && chess.turn === 'b') {
+        if (chess.mode === 'ai' && !chess.over && chess.turn === 'b') {
           setTimeout(function () {
             if (current !== 'ajedrez' || chess.turn !== 'b' || chess.over) return;
             var ai = chessAiMove();
@@ -21569,9 +21754,9 @@
         return;
       }
       var piece = chess.board[r][c];
-      if (piece && piece.c === 'w') {
+      if (piece && piece.c === chess.turn) {
         chess.selected = [r, c];
-        chess.legal = legalMoves(chess, 'w').filter(function (m) {
+        chess.legal = legalMoves(chess, chess.turn).filter(function (m) {
           return m.from[0] === r && m.from[1] === c;
         });
         renderChess();
@@ -21583,9 +21768,9 @@
     function startChess() {
       if (!chess) chess = chessLoad();
       renderChess();
-      if (!chess.over && chess.turn === 'b') {
+      if (chess.mode === 'ai' && !chess.over && chess.turn === 'b') {
         setTimeout(function () {
-          if (current === 'ajedrez' && chess.turn === 'b' && !chess.over) {
+          if (current === 'ajedrez' && chess.mode === 'ai' && chess.turn === 'b' && !chess.over) {
             var ai = chessAiMove();
             if (ai) chessDoMove(ai);
           }
@@ -22085,6 +22270,35 @@
       });
       openGame('ajedrez');
     }
+    window.toggleGamesFullscreen = function () {
+      var area = document.getElementById('games-play-area');
+      if (!area) return;
+      if (document.fullscreenElement) { document.exitFullscreen(); return; }
+      if (area.classList.contains('games-fake-fullscreen')) {
+        area.classList.remove('games-fake-fullscreen');
+        document.body.style.overflow = '';
+        return;
+      }
+      if (area.requestFullscreen) {
+        var promise = area.requestFullscreen();
+        if (promise && promise.catch) promise.catch(function () {
+          area.classList.add('games-fake-fullscreen');
+          document.body.style.overflow = 'hidden';
+        });
+      } else {
+        area.classList.add('games-fake-fullscreen');
+        document.body.style.overflow = 'hidden';
+      }
+    };
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') {
+        var area = document.getElementById('games-play-area');
+        if (area && area.classList.contains('games-fake-fullscreen')) {
+          area.classList.remove('games-fake-fullscreen');
+          document.body.style.overflow = '';
+        }
+      }
+    });
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', initGames);
     } else {
