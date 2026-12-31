@@ -3983,6 +3983,7 @@
             </div>
             <div class="widget-collapsible-body"><div>
               <div id="games-play-area" class="rounded-2xl p-3 border border-gray-800/80 bg-gray-950/40">
+                <button type="button" id="games-exit-fullscreen" title="Salir de pantalla completa" onclick="window.toggleGamesFullscreen()">✕ Salir</button>
                 <div id="games-tabs" class="flex flex-wrap gap-1.5 mb-3"></div>
                 <div id="games-status" class="text-center text-sm font-bold text-white mb-2 min-h-[20px]"></div>
                 <div id="games-board" class="mx-auto" style="max-width:340px;"></div>
@@ -6565,6 +6566,20 @@
 
       startNotificationTicker();
     }
+
+    // Partida de ajedrez guardada en la nube para seguirla en cualquier dispositivo
+    window.chessCloudSave = function (payload) {
+      try {
+        setDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'chessGame'), payload);
+      } catch (e) { console.error('Error guardando partida de ajedrez:', e); }
+    };
+    window.chessCloudWatch = function (callback) {
+      try {
+        onSnapshot(doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'chessGame'),
+          (docSnap) => { if (docSnap.exists()) callback(docSnap.data()); },
+          (error) => console.error('Error cargando partida de ajedrez:', error));
+      } catch (e) { console.error('Error vigilando partida de ajedrez:', e); }
+    };
 
     function loadUserProfileAndSecurity() {
       const profileDocRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'profile');
@@ -21191,6 +21206,14 @@
       -webkit-mask-image: linear-gradient(180deg, black, transparent 75%);
     }
     #games-play-area > * { position: relative; z-index: 1; }
+    #games-exit-fullscreen {
+      display: none; position: absolute; top: 10px; right: 10px; z-index: 50;
+      padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35);
+      background: rgba(10,6,24,.85); color: #fff; font-size: 13px; font-weight: 800;
+      cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.55);
+    }
+    #games-play-area:fullscreen #games-exit-fullscreen,
+    #games-play-area.games-fake-fullscreen #games-exit-fullscreen { display: block; }
     #games-tabs { justify-content: center; }
     #games-tabs button, #games-controls button {
       border-radius: 999px !important;
@@ -21695,20 +21718,41 @@
       });
       return bestMoves[Math.floor(Math.random() * bestMoves.length)];
     }
+    var chessUpdatedAt = 0;
+    function chessPayload() {
+      return {
+        board: chess.board, turn: chess.turn, castling: chess.castling,
+        enPassant: chess.enPassant, halfmove: chess.halfmove,
+        difficulty: chess.difficulty, flipped: chess.flipped, over: chess.over,
+        mode: chess.mode, autoFlip: chess.autoFlip, lastMove: chess.lastMove,
+        updatedAt: chessUpdatedAt
+      };
+    }
     function chessSave() {
-      try {
-        localStorage.setItem('games_chess', JSON.stringify({
-          board: chess.board, turn: chess.turn, castling: chess.castling,
-          enPassant: chess.enPassant, halfmove: chess.halfmove,
-          difficulty: chess.difficulty, flipped: chess.flipped, over: chess.over,
-          mode: chess.mode, autoFlip: chess.autoFlip, lastMove: chess.lastMove
-        }));
-      } catch (e) {}
+      chessUpdatedAt = Date.now();
+      try { localStorage.setItem('games_chess', JSON.stringify(chessPayload())); } catch (e) {}
+      if (window.chessCloudSave) window.chessCloudSave(chessPayload());
+    }
+    function chessApplySaved(saved) {
+      if (!saved || !saved.board || saved.board.length !== 8) return false;
+      var state = chessInitial();
+      state.board = saved.board; state.turn = saved.turn;
+      state.castling = saved.castling; state.enPassant = saved.enPassant;
+      state.halfmove = saved.halfmove || 0;
+      state.difficulty = saved.difficulty || 2;
+      state.flipped = !!saved.flipped; state.over = !!saved.over;
+      state.mode = saved.mode === 'local' ? 'local' : 'ai';
+      state.autoFlip = !!saved.autoFlip;
+      state.lastMove = saved.lastMove || null;
+      chess = state;
+      chessUpdatedAt = saved.updatedAt || 0;
+      return true;
     }
     function chessLoad() {
       try {
         var saved = JSON.parse(localStorage.getItem('games_chess') || 'null');
         if (saved && saved.board && saved.board.length === 8) {
+          chessUpdatedAt = saved.updatedAt || 0;
           var state = chessInitial();
           state.board = saved.board; state.turn = saved.turn;
           state.castling = saved.castling; state.enPassant = saved.enPassant;
@@ -21852,7 +21896,7 @@
     }
     function chessPieceMesh(type, color) {
       var material = color === 'w'
-        ? new THREE.MeshPhysicalMaterial({ color: 0xf4f6fa, roughness: 0.28, metalness: 0.05, clearcoat: 0.7, clearcoatRoughness: 0.25 })
+        ? new THREE.MeshPhysicalMaterial({ color: 0xd8dee9, roughness: 0.34, metalness: 0.05, clearcoat: 0.55, clearcoatRoughness: 0.3 })
         : new THREE.MeshPhysicalMaterial({ color: 0x171d2b, roughness: 0.32, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.2 });
       var group = new THREE.Group();
       var base = [[0, 0], [0.34, 0], [0.36, 0.07], [0.30, 0.13], [0.26, 0.18]];
@@ -21940,20 +21984,22 @@
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.78;
       container.appendChild(renderer.domElement);
       renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;border-radius:14px;touch-action:manipulation;';
       var scene = new THREE.Scene();
       scene.background = new THREE.Color(0x2a1709);
       var camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-      scene.add(new THREE.AmbientLight(0xfff2dd, 0.55));
-      var sun = new THREE.DirectionalLight(0xffffff, 1.15);
+      scene.add(new THREE.AmbientLight(0xfff2dd, 0.34));
+      var sun = new THREE.DirectionalLight(0xffffff, 0.82);
       sun.position.set(5, 11, 6);
       sun.castShadow = true;
       sun.shadow.mapSize.set(2048, 2048);
       sun.shadow.camera.left = -8; sun.shadow.camera.right = 8;
       sun.shadow.camera.top = 8; sun.shadow.camera.bottom = -8;
       scene.add(sun);
-      var fill = new THREE.PointLight(0xffe0b3, 0.45, 30);
+      var fill = new THREE.PointLight(0xffe0b3, 0.28, 30);
       fill.position.set(-6, 6, 7);
       scene.add(fill);
       var wood = chessWoodTexture();
@@ -21970,7 +22016,7 @@
       frame.position.y = -0.21; frame.receiveShadow = true; frame.castShadow = true;
       scene.add(frame);
       var lightMat = new THREE.MeshPhysicalMaterial({
-        map: chessMarbleTexture('#f3e5c3', '#a07d46'), roughness: 0.22, clearcoat: 0.65
+        map: chessMarbleTexture('#e6d3a8', '#a07d46'), roughness: 0.3, clearcoat: 0.45
       });
       var darkMat = new THREE.MeshPhysicalMaterial({
         map: chessMarbleTexture('#0e3530', '#000000'), roughness: 0.2, clearcoat: 0.75
@@ -22137,6 +22183,7 @@
           ? '1 vs 1 en este dispositivo: cada quien mueve sus piezas · coronación automática a dama'
           : 'Toca una pieza blanca y luego su destino · coronación automática a dama');
         renderChessControls();
+        ensureChessAi();
         return;
       }
       var scene = el('div', 'chess3d-scene');
@@ -22250,6 +22297,19 @@
       }));
     }
     var chessAnimating = false;
+    var chessAiScheduled = false;
+    function ensureChessAi() {
+      if (chessAiScheduled) return;
+      if (chess.mode !== 'ai' || chess.turn !== 'b' || chess.over) return;
+      chessAiScheduled = true;
+      setTimeout(function () {
+        chessAiScheduled = false;
+        if (chess.mode !== 'ai' || chess.turn !== 'b' || chess.over) return;
+        if (chessAnimating) { ensureChessAi(); return; }
+        var ai = chessAiMove();
+        if (ai) chessDoMove(ai);
+      }, 650);
+    }
     function chessDoMove(move) {
       if (window.THREE && chessGL && !chessAnimating &&
           !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -22851,6 +22911,19 @@
         tabsEl.appendChild(tab);
       });
       openGame('ajedrez');
+      var watchCloud = function () {
+        if (!window.chessCloudWatch) { setTimeout(watchCloud, 1500); return; }
+        window.chessCloudWatch(function (saved) {
+          if (saved && (saved.updatedAt || 0) > chessUpdatedAt && !chessAnimating) {
+            if (chessApplySaved(saved)) {
+              try { localStorage.setItem('games_chess', JSON.stringify(chessPayload())); } catch (e) {}
+              if (current === 'ajedrez') renderChess();
+              ensureChessAi();
+            }
+          }
+        });
+      };
+      watchCloud();
     }
     window.toggleGamesFullscreen = function () {
       var area = document.getElementById('games-play-area');
