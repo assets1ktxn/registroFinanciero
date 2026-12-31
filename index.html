@@ -22279,6 +22279,16 @@
         document.body.style.overflow = '';
         return;
       }
+      if (window.__cuentasDesktop && window.__cuentasDesktop.toggleFullscreen) {
+        window.__cuentasDesktop.toggleFullscreen().then(function (isFull) {
+          area.classList.toggle('games-fake-fullscreen', !!isFull);
+          document.body.style.overflow = isFull ? 'hidden' : '';
+        }).catch(function () {
+          area.classList.toggle('games-fake-fullscreen');
+          document.body.style.overflow = area.classList.contains('games-fake-fullscreen') ? 'hidden' : '';
+        });
+        return;
+      }
       if (area.requestFullscreen) {
         var promise = area.requestFullscreen();
         if (promise && promise.catch) promise.catch(function () {
@@ -22290,6 +22300,13 @@
         document.body.style.overflow = 'hidden';
       }
     };
+    document.addEventListener('fullscreenchange', function () {
+      if (!document.fullscreenElement) {
+        var area = document.getElementById('games-play-area');
+        if (area) area.classList.remove('games-fake-fullscreen');
+        document.body.style.overflow = '';
+      }
+    });
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') {
         var area = document.getElementById('games-play-area');
