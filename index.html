@@ -1944,8 +1944,16 @@
       z-index: 9999;
       pointer-events: auto;
       cursor: pointer;
-      transition: transform 1.9s cubic-bezier(0.65, 0, 0.35, 1), left 1.9s cubic-bezier(0.65, 0, 0.35, 1), top 1.9s cubic-bezier(0.65, 0, 0.35, 1), opacity 0.4s ease, width 0.32s cubic-bezier(0.65, 0, 0.35, 1);
-      filter: drop-shadow(0 6px 10px rgba(0,0,0,0.5)) drop-shadow(0 0 10px rgba(0,240,255,0.10));
+      /* La posición ya no se anima con transition: la mueve el motor de
+         desplazamiento (requestAnimationFrame) por escalones, con saltos
+         entre niveles y su pisito 3D debajo. */
+      transition: opacity 0.4s ease, width 0.32s cubic-bezier(0.65, 0, 0.35, 1), height 0.32s cubic-bezier(0.65, 0, 0.35, 1);
+      perspective: 900px;
+      --mascot-depth: 1;
+      --mascot-tilt: 0deg;
+      --mascot-hop: 0px;
+      --mascot-facing-angle: 0deg;
+      --mascot-shadow-scale: 1;
       user-select: none;
       -webkit-tap-highlight-color: transparent;
       /* Se fija desde el inicio (y no solo mientras se arrastra) para que en
@@ -1958,47 +1966,218 @@
       opacity: 0;
       pointer-events: none;
     }
-    /* Antes era un espejo plano (scaleX(-1)); ahora gira en el eje Y con
-       perspectiva, así el giro se ve como una vuelta en 3D real (con
-       escorzo) en vez de un aplastamiento 2D, aunque el dibujo siga siendo
-       pixel art puro (los rects internos no cambian). */
-    .mascot-wolf.mascot-facing-left { transform: perspective(700px) rotateY(180deg); }
-    .mascot-wolf.mascot-facing-right { transform: perspective(700px) rotateY(0deg); }
+    /* El giro vive en la "tornamesa" interna, no en todo el contenedor:
+       así la burbuja, el clima y el piso nunca se voltean, y solo Kia gira
+       en 3D (rotateY con perspectiva y capa de profundidad detrás). */
     .mascot-wolf.mascot-dragging { transition: none !important; cursor: grabbing; touch-action: none; }
+    .mascot-turntable {
+      position: absolute; inset: 0; z-index: 2;
+      transform-style: preserve-3d;
+      transform: rotateY(var(--mascot-facing-angle));
+      transition: transform 0.58s cubic-bezier(0.34, 1.3, 0.4, 1);
+      will-change: transform;
+    }
+    .mascot-wolf.mascot-turning .mascot-turntable {
+      transition-duration: 0.62s;
+    }
+    /* Capa de profundidad: la misma silueta, oscura y corrida hacia atrás,
+       para que al girar se vea volumen y no una calcomanía plana. */
+    .mascot-depth {
+      position: absolute; inset: 0; z-index: 1;
+      transform: translateZ(-16px) translateX(5px) translateY(3px);
+      opacity: 0.20;
+      filter: brightness(0) saturate(0) blur(0.6px);
+      pointer-events: none;
+    }
+    .mascot-depth svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
     .mascot-sprite {
+      position: absolute; inset: 0; z-index: 2;
       width: 100%;
       height: 100%;
+      transform: translateZ(14px);
+      filter: drop-shadow(0 3px 5px rgba(0,0,0,0.35)) drop-shadow(0 0 9px rgba(0,240,255,0.10));
       animation: mascotBob 0.55s ease-in-out infinite;
+      will-change: transform;
     }
     .mascot-sprite svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
+    /* Brillo que barre la silueta al girar o hacer su vuelta 3D. */
+    .mascot-sheen {
+      position: absolute; inset: 6% 4%; z-index: 3; border-radius: 50%;
+      background: radial-gradient(ellipse at 30% 22%, rgba(255,255,255,0.20), rgba(0,240,255,0.05) 42%, transparent 68%);
+      opacity: 0; pointer-events: none; mix-blend-mode: screen;
+      transform: translateZ(22px);
+    }
+    .mascot-wolf.mascot-turning .mascot-sheen,
+    .mascot-wolf.mascot-spin .mascot-sheen { animation: mascotSheenSweep 0.62s ease-out; }
+    @keyframes mascotSheenSweep {
+      0% { opacity: 0; transform: translateZ(22px) translateX(-14%) scale(0.92); }
+      45% { opacity: 1; }
+      100% { opacity: 0; transform: translateZ(22px) translateX(14%) scale(1.04); }
+    }
+    /* Vuelta completa en 3D de vez en cuando (y al tocarla con cariño). */
+    .mascot-wolf.mascot-spin .mascot-turntable { animation: mascotSpin3D 0.92s cubic-bezier(0.34, 1.2, 0.4, 1); }
+    @keyframes mascotSpin3D {
+      0% { transform: rotateY(var(--mascot-facing-angle)) translateY(0) scale(1); }
+      35% { transform: rotateY(calc(var(--mascot-facing-angle) + 150deg)) translateY(-13px) scale(1.05); }
+      70% { transform: rotateY(calc(var(--mascot-facing-angle) + 285deg)) translateY(-5px) scale(1.02); }
+      100% { transform: rotateY(calc(var(--mascot-facing-angle) + 360deg)) translateY(0) scale(1); }
+    }
+
+    /* ===== El pisito: pequeña plataforma isométrica bajo Kia =====
+       Es todo el "entorno" que se muestra: una losa de cristal oscuro con
+       borde luminoso cian/violeta, su grosor, una sombra suave y tres
+       escaloncitos que aparecen detrás cuando se desplaza, marcando por
+       dónde va subiendo o bajando. */
+    .mascot-stage {
+      position: absolute; left: 50%; bottom: -9px; z-index: 0;
+      width: 132%; height: 38px;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+    .mascot-stage-shadow {
+      position: absolute; left: 50%; bottom: 1px;
+      width: 78%; height: 17px; border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.28) 52%, transparent 74%);
+      transform: translateX(-50%) scale(var(--mascot-shadow-scale));
+      filter: blur(2.5px);
+    }
+    .mascot-stage-platform {
+      position: absolute; left: 50%; bottom: 5px;
+      width: 100%; height: 27px;
+      transform: translateX(-50%);
+      clip-path: polygon(50% 0%, 100% 40%, 84% 100%, 16% 100%, 0% 40%);
+      background:
+        radial-gradient(ellipse at 50% 34%, rgba(0,240,255,0.30), transparent 58%),
+        linear-gradient(135deg, rgba(19,32,58,0.92) 0%, rgba(24,16,52,0.94) 52%, rgba(8,12,28,0.96) 100%);
+      box-shadow: inset 0 0 0 1px rgba(0,240,255,0.35);
+    }
+    .mascot-stage-platform::before {
+      content: ''; position: absolute; inset: 3px 7px 6px;
+      clip-path: polygon(50% 0%, 100% 42%, 83% 100%, 17% 100%, 0% 42%);
+      background:
+        repeating-linear-gradient(90deg, rgba(0,240,255,0.10) 0 1px, transparent 1px 13px),
+        repeating-linear-gradient(0deg, rgba(167,139,250,0.10) 0 1px, transparent 1px 7px),
+        linear-gradient(180deg, rgba(255,255,255,0.13), transparent 55%);
+    }
+    .mascot-stage-platform::after {
+      content: ''; position: absolute; left: 18%; right: 18%; bottom: 2px; height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, rgba(0,240,255,0.85), rgba(255,0,127,0.65), transparent);
+      filter: blur(1.2px);
+    }
+    .mascot-stage-thickness {
+      position: absolute; left: 50%; bottom: 0;
+      width: 68%; height: 8px;
+      transform: translateX(-50%);
+      clip-path: polygon(0 0, 100% 0, 88% 100%, 12% 100%);
+      background: linear-gradient(180deg, rgba(13,20,42,0.95), rgba(4,6,16,0.98));
+    }
+    .mascot-stage-gem {
+      position: absolute; left: 50%; bottom: 13px; width: 7px; height: 7px;
+      transform: translateX(-50%) rotate(45deg);
+      background: linear-gradient(135deg, #a5f3fc, #00f0ff 55%, #ff007f);
+      box-shadow: 0 0 9px rgba(0,240,255,0.85);
+      border-radius: 1.5px;
+    }
+    .mascot-stage-steps {
+      position: absolute; inset: 0;
+      opacity: 0; transition: opacity 0.3s ease;
+    }
+    .mascot-wolf.mascot-running .mascot-stage-steps,
+    .mascot-wolf.mascot-climbing .mascot-stage-steps { opacity: 1; }
+    .mascot-wolf.mascot-facing-left .mascot-stage-steps { transform: scaleX(-1); }
+    .mascot-stage-steps i {
+      position: absolute; width: 34%; height: 13px;
+      clip-path: polygon(50% 0%, 100% 42%, 84% 100%, 16% 100%, 0% 42%);
+      background: linear-gradient(135deg, rgba(14,26,50,0.82), rgba(20,12,44,0.86));
+      box-shadow: inset 0 0 0 1px rgba(0,240,255,0.28);
+    }
+    .mascot-stage-steps i:nth-child(1) { left: -16%; bottom: 13px; animation: mascotStepPulse 0.75s ease-in-out infinite; }
+    .mascot-stage-steps i:nth-child(2) { left: -30%; bottom: 24px; opacity: 0.75; animation: mascotStepPulse 0.75s ease-in-out 0.16s infinite; }
+    .mascot-stage-steps i:nth-child(3) { left: -42%; bottom: 35px; opacity: 0.5; animation: mascotStepPulse 0.75s ease-in-out 0.32s infinite; }
+    .mascot-wolf.mascot-climbing-down .mascot-stage-steps i:nth-child(1) { bottom: 0; }
+    .mascot-wolf.mascot-climbing-down .mascot-stage-steps i:nth-child(2) { bottom: -8px; }
+    .mascot-wolf.mascot-climbing-down .mascot-stage-steps i:nth-child(3) { bottom: -16px; }
+    @keyframes mascotStepPulse {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.65); }
+    }
+    .mascot-wolf.mascot-landing .mascot-sprite { animation: mascotLandSquash 0.34s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    @keyframes mascotLandSquash {
+      0% { transform: translateZ(14px) translateY(2px) scale(calc(var(--mascot-depth) * 1.10), calc(var(--mascot-depth) * 0.86)); }
+      55% { transform: translateZ(14px) translateY(-3px) scale(calc(var(--mascot-depth) * 0.96), calc(var(--mascot-depth) * 1.06)); }
+      100% { transform: translateZ(14px) translateY(0) scale(var(--mascot-depth)); }
+    }
+
+    /* Estela de escalones que quedan marcados en la pantalla por donde pasa */
+    .mascot-trail-layer {
+      position: fixed; inset: 0; z-index: 9998;
+      pointer-events: none; overflow: hidden;
+    }
+    .mascot-trail-step {
+      position: absolute; width: 78px; height: 27px;
+      margin-left: -39px; margin-top: -8px;
+      clip-path: polygon(50% 0%, 100% 40%, 84% 100%, 16% 100%, 0% 40%);
+      background:
+        radial-gradient(ellipse at 50% 34%, rgba(0,240,255,0.22), transparent 60%),
+        linear-gradient(135deg, rgba(15,26,52,0.72), rgba(18,11,42,0.78));
+      box-shadow: inset 0 0 0 1px rgba(0,240,255,0.30);
+      animation: mascotTrailFade 1.55s ease-out forwards;
+    }
+    .mascot-trail-step.is-next {
+      background:
+        radial-gradient(ellipse at 50% 34%, rgba(255,0,127,0.28), transparent 60%),
+        linear-gradient(135deg, rgba(24,18,58,0.88), rgba(30,10,52,0.92));
+      box-shadow: inset 0 0 0 1px rgba(255,0,127,0.45), 0 0 16px rgba(255,0,127,0.25);
+    }
+    @keyframes mascotTrailFade {
+      0% { opacity: 0; transform: translateY(5px) scale(0.82); }
+      16% { opacity: 1; transform: translateY(0) scale(1); }
+      62% { opacity: 0.82; }
+      100% { opacity: 0; transform: translateY(3px) scale(0.94); }
+    }
+    .mascot-dust {
+      position: absolute; width: 7px; height: 7px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(165,243,252,0.9), rgba(0,240,255,0.12) 70%);
+      pointer-events: none;
+      animation: mascotDustPuff 0.65s ease-out forwards;
+    }
+    @keyframes mascotDustPuff {
+      0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.6); }
+      100% { opacity: 0; transform: translate(calc(-50% + var(--dust-x, 0px)), calc(-50% - 13px)) scale(1.9); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .mascot-sprite, .mascot-turntable, .mascot-stage-steps i { animation: none !important; transition: none !important; }
+      .mascot-trail-layer { display: none; }
+    }
     .mascot-wolf.mascot-idle-state .mascot-sprite { animation: mascotIdleSway 4.6s ease-in-out infinite; }
     .mascot-wolf.mascot-running .mascot-sprite { animation: mascotRunBounce 0.28s ease-in-out infinite; }
     .mascot-wolf.mascot-poked .mascot-sprite { animation: mascotPoke 0.35s ease; }
     @keyframes mascotBob {
-      0%, 100% { transform: translateY(0) rotate(0deg); }
-      50% { transform: translateY(-4px) rotate(-2deg); }
+      0%, 100% { transform: translateZ(14px) translateY(var(--mascot-hop)) rotate(var(--mascot-tilt)) scale(var(--mascot-depth)); }
+      50% { transform: translateZ(14px) translateY(calc(var(--mascot-hop) - 4px)) rotate(calc(var(--mascot-tilt) - 2deg)) scale(var(--mascot-depth)); }
     }
     /* Rebote de carrera con un leve tambaleo en 3D (perspective + rotateY/
        rotateX) para dar sensación de volumen mientras corre, en vez de un
        simple desplazamiento plano en Y. El pixel art del sprite no cambia,
        solo la forma en que se mueve en el espacio. */
     @keyframes mascotRunBounce {
-      0%, 100% { transform: perspective(500px) translateY(0) rotateY(0deg) rotateX(0deg); }
-      25% { transform: perspective(500px) translateY(-1px) rotateY(-6deg) rotateX(3deg); }
-      50% { transform: perspective(500px) translateY(-3px) rotateY(0deg) rotateX(0deg); }
-      75% { transform: perspective(500px) translateY(-1px) rotateY(6deg) rotateX(-3deg); }
+      0%, 100% { transform: translateZ(14px) translateY(var(--mascot-hop)) rotate(var(--mascot-tilt)) rotateY(0deg) rotateX(0deg) scale(var(--mascot-depth)); }
+      25% { transform: translateZ(14px) translateY(calc(var(--mascot-hop) - 1px)) rotate(var(--mascot-tilt)) rotateY(-7deg) rotateX(3deg) scale(var(--mascot-depth)); }
+      50% { transform: translateZ(14px) translateY(calc(var(--mascot-hop) - 3.5px)) rotate(var(--mascot-tilt)) rotateY(0deg) rotateX(0deg) scale(var(--mascot-depth)); }
+      75% { transform: translateZ(14px) translateY(calc(var(--mascot-hop) - 1px)) rotate(var(--mascot-tilt)) rotateY(7deg) rotateX(-3deg) scale(var(--mascot-depth)); }
     }
     @keyframes mascotIdleSway {
-      0%, 100% { transform: translateY(0) scale(1) rotate(0deg); }
-      22% { transform: translateY(-1px) scale(1.008) rotate(1deg); }
-      50% { transform: translateY(-2.2px) scale(1.018) rotate(0deg); }
-      78% { transform: translateY(-1px) scale(1.008) rotate(-1deg); }
+      0%, 100% { transform: translateZ(14px) translateY(var(--mascot-hop)) scale(var(--mascot-depth)) rotate(var(--mascot-tilt)) rotateY(-2deg); }
+      22% { transform: translateZ(14px) translateY(calc(var(--mascot-hop) - 1px)) scale(calc(var(--mascot-depth) * 1.008)) rotate(calc(var(--mascot-tilt) + 1deg)) rotateY(2deg); }
+      50% { transform: translateZ(14px) translateY(calc(var(--mascot-hop) - 2.2px)) scale(calc(var(--mascot-depth) * 1.018)) rotate(var(--mascot-tilt)) rotateY(4deg); }
+      78% { transform: translateZ(14px) translateY(calc(var(--mascot-hop) - 1px)) scale(calc(var(--mascot-depth) * 1.008)) rotate(calc(var(--mascot-tilt) - 1deg)) rotateY(1deg); }
     }
     @keyframes mascotPoke {
-      0% { transform: scale(1); }
-      35% { transform: scale(0.88) rotate(6deg); }
-      70% { transform: scale(1.08) rotate(-4deg); }
-      100% { transform: scale(1); }
+      0% { transform: translateZ(14px) scale(var(--mascot-depth)); }
+      35% { transform: translateZ(14px) translateY(2px) scale(calc(var(--mascot-depth) * 0.88)) rotate(6deg); }
+      70% { transform: translateZ(14px) translateY(-5px) scale(calc(var(--mascot-depth) * 1.08)) rotate(-4deg); }
+      100% { transform: translateZ(14px) scale(var(--mascot-depth)); }
     }
     /* Resplandor de aura detrás de Kia al tocarla: un halo suave que crece y
        se desvanece, para acompañar los destellos de abajo con un brillo real
@@ -2075,8 +2254,7 @@
     .kia-weather-intro-summary { display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:7px; font-size:11px; font-weight:750; }
     .kia-weather-intro-rain { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .kia-weather-intro-temp { display:inline-flex; align-items:center; gap:3px; padding:4px 6px; border-radius:999px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); color:#e5e7eb; white-space:nowrap; font-size:10px; }
-    .mascot-wolf.mascot-facing-left .kia-weather-intro { transform:translateX(-50%) translateY(8px) scale(.92) scaleX(-1); }
-    .mascot-wolf.mascot-facing-left .kia-weather-intro.kia-weather-intro-visible { transform:translateX(-50%) translateY(0) scale(1) scaleX(-1); }
+    .mascot-wolf .kia-weather-intro { z-index: 6; }
 
     /* Botón de clima del encabezado: mismo tamaño y estilo que el botón de
        día/noche (theme-toggle) — un botón cuadrado con solo el icono. Al
@@ -2203,12 +2381,7 @@
       border: 6px solid transparent;
       border-top-color: rgba(10, 8, 18, 0.95);
     }
-    .mascot-wolf.mascot-facing-left .mascot-speech-bubble {
-      transform: translateX(-50%) translateY(6px) scale(0.85) scaleX(-1);
-    }
-    .mascot-wolf.mascot-facing-left .mascot-speech-bubble.mascot-bubble-visible {
-      transform: translateX(-50%) translateY(0) scale(1) scaleX(-1);
-    }
+    .mascot-wolf .mascot-speech-bubble { z-index: 6; }
 
     /* Cuadro flotante para escribirle una notita a Kia (triple toque) */
     .mascot-note-box {
@@ -2944,6 +3117,11 @@
     /* Aviso de "no estoy muy segura" cuando Kia no reconoció ningún tipo claro y
        guardó lo dicho como nota de todos modos (para no perder nada), avisando
        antes de que el usuario confirme guardar. */
+    .kia-mic-preview {
+      margin-top: 10px; padding: 10px 12px; border-radius: 14px;
+      background: rgba(0,240,255,0.07); border: 1px solid rgba(0,240,255,0.22);
+      color: #dbeafe; font-size: 12.5px; line-height: 1.45; font-weight: 600;
+    }
     .kia-mic-warning-banner {
       display: none;
       width: 100%;
@@ -4327,6 +4505,8 @@
               <label class="block text-xs font-semibold text-gray-400 uppercase tracking-wider">Repetir Recordatorio</label>
               <select id="form-event-reminder-repeat" class="w-full bg-gray-900 border border-gray-800 rounded-2xl px-4 py-3 text-white text-sm focus:border-[#faff00] outline-none cursor-pointer">
                 <option value="once" class="bg-gray-950 text-white">No repetir (Solo una vez)</option>
+                <option value="daily" class="bg-gray-950 text-white">Repetir cada día (Diario)</option>
+                <option value="weekly" class="bg-gray-950 text-white">Repetir cada semana (Semanal)</option>
                 <option value="monthly" class="bg-gray-950 text-white">Repetir cada mes (Mensual)</option>
                 <option value="annually" class="bg-gray-950 text-white">Repetir cada año (Anual)</option>
               </select>
@@ -4654,6 +4834,63 @@
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL AJUSTAR SALDO DE UNA CUENTA -->
+  <div id="balance-adjust-modal" class="fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center p-4 z-[105] hidden opacity-0 transition-all duration-300">
+    <div class="bg-gray-950/95 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/10 w-full max-w-md overflow-hidden transform scale-95 transition-all duration-300" id="balance-adjust-content">
+      <div class="flex justify-between items-center p-6 border-b border-gray-800">
+        <div class="flex items-center gap-3 min-w-0">
+          <span id="adjust-acc-emoji" class="text-3xl p-2 bg-gray-900 rounded-2xl border border-gray-800 shrink-0"></span>
+          <div class="min-w-0">
+            <h3 class="text-lg font-bold text-white flex items-center gap-2">
+              <i data-lucide="sliders-horizontal" class="w-5 h-5 text-[#00f0ff] shrink-0"></i> Ajustar saldo
+            </h3>
+            <p id="adjust-acc-name" class="text-xs text-gray-400 font-medium truncate"></p>
+          </div>
+        </div>
+        <button type="button" onclick="window.closeBalanceAdjust()" class="text-gray-400 hover:text-white transition-colors shrink-0" aria-label="Cerrar">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="balance-adjust-form" class="p-6 space-y-5" onsubmit="window.saveBalanceAdjust(event)">
+        <div class="bg-gray-900 p-4 rounded-2xl border border-gray-800 flex items-center justify-between gap-3">
+          <span id="adjust-current-label" class="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Saldo actual en la app</span>
+          <span id="adjust-current-amount" class="text-base font-extrabold text-white whitespace-nowrap"></span>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="adjust-target-amount" id="adjust-target-label" class="block text-xs font-semibold text-gray-400 uppercase tracking-wider">¿Cuánto debes ahora?</label>
+          <div class="relative">
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold">$</span>
+            <input type="text" id="adjust-target-amount" inputmode="decimal" autocomplete="off"
+              class="w-full bg-gray-900 border border-gray-800 rounded-2xl pl-9 pr-4 py-3.5 text-white text-lg font-bold focus:border-[#00f0ff] outline-none"
+              placeholder="0.00" oninput="window.updateBalanceAdjustPreview()" />
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="adjust-concept" class="block text-xs font-semibold text-gray-400 uppercase tracking-wider">¿Qué movimiento hiciste?</label>
+          <input type="text" id="adjust-concept" autocomplete="off" maxlength="120"
+            class="w-full bg-gray-900 border border-gray-800 rounded-2xl px-4 py-3.5 text-white text-sm focus:border-[#00f0ff] outline-none"
+            placeholder="Ej. Pagué la tarjeta" oninput="window.updateBalanceAdjustPreview()" />
+          <p class="text-[11px] text-gray-500">Esto es lo que se verá en el historial de movimientos de abajo.</p>
+        </div>
+
+        <div id="adjust-preview" class="bg-[#00f0ff]/5 border border-[#00f0ff]/20 rounded-2xl p-4 text-sm text-gray-300 leading-relaxed"></div>
+        <p id="adjust-error" class="hidden text-sm text-rose-400 font-medium"></p>
+
+        <div class="flex gap-3">
+          <button type="button" onclick="window.closeBalanceAdjust()" class="flex-1 bg-gray-850 hover:bg-gray-800 border border-gray-800 text-gray-300 font-bold py-3.5 rounded-2xl text-xs transition-colors">
+            Cancelar
+          </button>
+          <button type="submit" id="btn-save-balance-adjust" class="flex-1 bg-gradient-to-r from-[#7000ff] to-[#ff007f] hover:brightness-110 disabled:opacity-40 disabled:pointer-events-none text-white font-bold py-3.5 rounded-2xl text-xs transition-all shadow-md flex items-center justify-center gap-2">
+            <i data-lucide="check" class="w-4 h-4"></i> Guardar ajuste
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -5002,6 +5239,8 @@
           <label class="block text-xs font-semibold text-gray-400 uppercase tracking-wider">Repetir Alerta</label>
           <select id="notify-repeat" class="w-full bg-gray-900 border border-gray-800 rounded-2xl px-4 py-3 text-white text-sm focus:border-[#faff00] outline-none cursor-pointer">
             <option value="once" class="bg-gray-950 text-white">No repetir (Solo una vez)</option>
+            <option value="daily" class="bg-gray-950 text-white">Repetir cada día (Diario)</option>
+            <option value="weekly" class="bg-gray-950 text-white">Repetir cada semana (Semanal)</option>
             <option value="monthly" class="bg-gray-950 text-white">Repetir cada mes (Mensual)</option>
             <option value="annually" class="bg-gray-950 text-white">Repetir cada año (Anual)</option>
           </select>
@@ -7908,7 +8147,12 @@
               <span class="text-xl p-1.5 bg-gray-950 rounded-lg flex-shrink-0">${acc.emoji}</span>
               <h3 class="text-xs text-gray-400 font-medium break-words leading-tight">${acc.name}</h3>
             </div>
-            <p class="text-lg font-bold tracking-tight text-white break-words w-full">${formatCurrency(acc.balance)}</p>
+            <div class="flex items-end justify-between gap-2">
+              <p class="text-lg font-bold tracking-tight text-white break-words min-w-0 flex-1">${formatCurrency(acc.balance)}</p>
+              <button type="button" onclick="event.stopPropagation(); window.openBalanceAdjust('${acc.id}')" class="shrink-0 inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#00f0ff]/10 text-[#00f0ff] border border-[#00f0ff]/30 hover:bg-[#00f0ff]/20 active:scale-95 transition-all text-[11px] font-bold cursor-pointer" title="Ajustar saldo" aria-label="Ajustar saldo de ${acc.name}">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 pointer-events-none"></i> Ajustar
+              </button>
+            </div>
             ${badge}
           </div>
         `;
@@ -7932,7 +8176,12 @@
             debtList.innerHTML += `
               <div class="flex justify-between items-center bg-gray-950/60 px-3 py-2 rounded-xl border border-rose-500/20 shadow-sm">
                 <span class="text-xs text-gray-300 font-medium truncate pr-2 flex items-center gap-1.5"><span class="text-sm">${d.emoji}</span> ${d.name}</span>
-                <span class="text-xs text-rose-400 font-bold whitespace-nowrap">-${formatCurrency(Math.abs(d.balance))}</span>
+                <span class="flex items-center gap-2 shrink-0">
+                  <span class="text-xs text-rose-400 font-bold whitespace-nowrap">-${formatCurrency(Math.abs(d.balance))}</span>
+                  <button type="button" onclick="window.openBalanceAdjust('${d.id}')" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 active:scale-95 transition-all text-[11px] font-bold cursor-pointer" title="Ajustar deuda" aria-label="Ajustar deuda de ${d.name}">
+                    <i data-lucide="sliders-horizontal" class="w-3 h-3 pointer-events-none"></i> Ajustar
+                  </button>
+                </span>
               </div>
             `;
           });
@@ -8314,6 +8563,164 @@
         modalElement.classList.add('opacity-0');
         content.classList.add('scale-95');
         setTimeout(() => modalElement.classList.add('hidden'), 300);
+      }
+    }
+
+    // ===== AJUSTAR SALDO DE UNA CUENTA =====
+    // Pone el saldo en la cantidad real de ahora (lo que se debe en crédito,
+    // lo que se tiene en cartera) registrando la diferencia como un
+    // movimiento normal de hoy, con el concepto que escriba el usuario.
+    // Así el ajuste queda en el historial de abajo y se puede editar o
+    // borrar como cualquier otro movimiento. Funciona también sin internet:
+    // se guarda con la misma cola local de siempre y sube al volver la red.
+    let adjustingAccountId = null;
+
+    function balanceAdjustMovement(acc, currentBalance, targetBalance) {
+      const diff = Math.round((targetBalance - currentBalance) * 100) / 100;
+      if (!diff) return null;
+      // En crédito, deber más es un cargo (gasto) y deber menos es un abono
+      // (ingreso). En cartera es al revés: tener más es ingreso, menos gasto.
+      const type = acc.accountType === 'credito'
+        ? (diff > 0 ? 'gasto' : 'ingreso')
+        : (diff > 0 ? 'ingreso' : 'gasto');
+      return { diff, type, amount: Math.abs(diff) };
+    }
+
+    function openBalanceAdjust(accountId) {
+      const acc = accounts.find(a => a.id === accountId);
+      if (!acc) return;
+      adjustingAccountId = accountId;
+      const isCredit = acc.accountType === 'credito';
+      const currentBalance = getAccountBalance(acc.id);
+
+      const emojiEl = document.getElementById('adjust-acc-emoji');
+      const nameEl = document.getElementById('adjust-acc-name');
+      const currentLabelEl = document.getElementById('adjust-current-label');
+      const currentAmountEl = document.getElementById('adjust-current-amount');
+      const targetLabelEl = document.getElementById('adjust-target-label');
+      const amountInput = document.getElementById('adjust-target-amount');
+      const conceptInput = document.getElementById('adjust-concept');
+      const errorEl = document.getElementById('adjust-error');
+
+      if (emojiEl) emojiEl.textContent = acc.emoji || (isCredit ? '💳' : '💰');
+      if (nameEl) nameEl.textContent = acc.name || 'Cuenta';
+      if (currentLabelEl) currentLabelEl.textContent = isCredit ? 'Ahora la app dice que debes' : 'Saldo actual en la app';
+      if (currentAmountEl) currentAmountEl.textContent = formatCurrency(currentBalance);
+      if (targetLabelEl) targetLabelEl.textContent = isCredit ? '¿Cuánto debes ahora?' : '¿Cuánto tienes ahora?';
+      if (amountInput) amountInput.value = String(Math.round(currentBalance * 100) / 100);
+      if (conceptInput) {
+        conceptInput.value = '';
+        conceptInput.placeholder = isCredit
+          ? 'Ej. Pagué la tarjeta / Me cobraron intereses'
+          : 'Ej. Retiré efectivo / Me depositaron';
+      }
+      if (errorEl) { errorEl.textContent = ''; errorEl.classList.add('hidden'); }
+
+      updateBalanceAdjustPreview();
+      lucide.createIcons();
+
+      const modalElement = document.getElementById('balance-adjust-modal');
+      const content = document.getElementById('balance-adjust-content');
+      if (modalElement && content) {
+        modalElement.classList.remove('hidden');
+        setTimeout(() => {
+          modalElement.classList.remove('opacity-0');
+          content.classList.remove('scale-95');
+          if (amountInput) { amountInput.focus(); amountInput.select(); }
+        }, 10);
+      }
+    }
+
+    function closeBalanceAdjust() {
+      const modalElement = document.getElementById('balance-adjust-modal');
+      const content = document.getElementById('balance-adjust-content');
+      if (modalElement && content) {
+        modalElement.classList.add('opacity-0');
+        content.classList.add('scale-95');
+        setTimeout(() => modalElement.classList.add('hidden'), 300);
+      }
+      adjustingAccountId = null;
+    }
+
+    // Vista previa en vivo: qué movimiento se agregará al historial y cómo
+    // quedará el saldo. El botón de guardar solo se activa con una cantidad
+    // válida, diferente del saldo actual y con el movimiento especificado.
+    function updateBalanceAdjustPreview() {
+      const acc = accounts.find(a => a.id === adjustingAccountId);
+      const previewEl = document.getElementById('adjust-preview');
+      const saveBtn = document.getElementById('btn-save-balance-adjust');
+      if (!acc || !previewEl) return;
+
+      const isCredit = acc.accountType === 'credito';
+      const currentBalance = getAccountBalance(acc.id);
+      const amountInput = document.getElementById('adjust-target-amount');
+      const conceptInput = document.getElementById('adjust-concept');
+      const targetBalance = parseMoneyNoteAmount(amountInput ? amountInput.value : '');
+      const concept = conceptInput ? conceptInput.value.trim() : '';
+      const movement = targetBalance === null ? null : balanceAdjustMovement(acc, currentBalance, targetBalance);
+
+      if (targetBalance === null) {
+        previewEl.innerHTML = 'Escribe la cantidad real de ahora para ver el movimiento que se registrará.';
+      } else if (!movement) {
+        previewEl.innerHTML = `El saldo ya coincide en <strong class="text-white">${formatCurrency(currentBalance)}</strong>, así que no se agregará ningún movimiento.`;
+      } else {
+        const cat = CATEGORIES[movement.type];
+        const direction = isCredit
+          ? (movement.diff > 0 ? 'tu deuda sube' : 'tu deuda baja')
+          : (movement.diff > 0 ? 'tu saldo sube' : 'tu saldo baja');
+        previewEl.innerHTML =
+          `Se agregará al historial de hoy: <strong class="text-white">${escapeHtml(concept || 'tu movimiento')}</strong> ` +
+          `como <strong class="${cat.textClass}">${cat.emoji} ${cat.label} de ${formatCurrency(movement.amount)}</strong> ` +
+          `(⚖️ Ajuste de saldo), porque ${direction} de <strong class="text-white">${formatCurrency(currentBalance)}</strong> ` +
+          `a <strong class="text-white">${formatCurrency(targetBalance)}</strong>.`;
+      }
+
+      if (saveBtn) saveBtn.disabled = !(movement && concept);
+    }
+
+    async function saveBalanceAdjust(event) {
+      if (event) event.preventDefault();
+      const acc = accounts.find(a => a.id === adjustingAccountId);
+      if (!acc) return;
+
+      const amountInput = document.getElementById('adjust-target-amount');
+      const conceptInput = document.getElementById('adjust-concept');
+      const errorEl = document.getElementById('adjust-error');
+      const showError = (msg) => {
+        if (errorEl) { errorEl.textContent = msg; errorEl.classList.remove('hidden'); }
+      };
+
+      const currentBalance = getAccountBalance(acc.id);
+      const targetBalance = parseMoneyNoteAmount(amountInput ? amountInput.value : '');
+      const concept = conceptInput ? conceptInput.value.trim() : '';
+      if (targetBalance === null) { showError('Escribe una cantidad válida.'); return; }
+      if (!concept) { showError('Especifica qué movimiento hiciste.'); return; }
+      const movement = balanceAdjustMovement(acc, currentBalance, targetBalance);
+      if (!movement) { showError('Esa cantidad ya es el saldo actual, no hay nada que ajustar.'); return; }
+
+      const movementData = {
+        date: todayLocalStr(),
+        type: movement.type,
+        amount: movement.amount,
+        concept: concept,
+        accountId: acc.id,
+        account: acc.name,
+        subcategory: 'Ajuste de saldo',
+        subcategoryEmoji: '⚖️',
+        isBalanceAdjustment: true,
+        balanceBefore: Math.round(currentBalance * 100) / 100,
+        balanceAfter: targetBalance,
+        timestamp: new Date().toISOString()
+      };
+
+      // Resumen de saldos calculado antes de guardar, igual que en el
+      // formulario manual, para avisar con cuánto quedó cada cuenta.
+      const savedBalanceSummary = buildMovementSavedSummary(movementData, null);
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'movements'), movementData);
+      closeBalanceAdjust();
+      if (savedBalanceSummary) {
+        savedBalanceSummary.title = '⚖️ Saldo ajustado';
+        showMovementSavedSummary(savedBalanceSummary);
       }
     }
 
@@ -9490,7 +9897,11 @@
 
       pending.forEach(n => {
         let repeatBadge = '';
-        if (n.repeat === 'monthly') {
+        if (n.repeat === 'daily') {
+          repeatBadge = '<span class="text-[9px] bg-emerald-400/10 text-emerald-300 border border-emerald-400/20 px-1.5 py-0.5 rounded-md font-extrabold uppercase ml-1.5">Día</span>';
+        } else if (n.repeat === 'weekly') {
+          repeatBadge = '<span class="text-[9px] bg-amber-400/10 text-amber-300 border border-amber-400/20 px-1.5 py-0.5 rounded-md font-extrabold uppercase ml-1.5">Semana</span>';
+        } else if (n.repeat === 'monthly') {
           repeatBadge = '<span class="text-[9px] bg-[#00f0ff]/10 text-[#00f0ff] border border-[#00f0ff]/20 px-1.5 py-0.5 rounded-md font-extrabold uppercase ml-1.5">Mes</span>';
         } else if (n.repeat === 'annually') {
           repeatBadge = '<span class="text-[9px] bg-[#7000ff]/10 text-[#7000ff] border border-[#7000ff]/20 px-1.5 py-0.5 rounded-md font-extrabold uppercase ml-1.5">Año</span>';
@@ -9720,6 +10131,13 @@
                   const newDateStr = localDateStr(currentSchedDate);
                   await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'notifications', n.id), {
                     date: newDateStr
+                  });
+                } else if (n.repeat === 'daily' || n.repeat === 'weekly') {
+                  const currentSchedDate = new Date(`${n.date}T${n.time}:00`);
+                  const stepDays = n.repeat === 'daily' ? 1 : 7;
+                  do { currentSchedDate.setDate(currentSchedDate.getDate() + stepDays); } while (currentSchedDate <= now);
+                  await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'notifications', n.id), {
+                    date: localDateStr(currentSchedDate)
                   });
                 } else {
                   await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'notifications', n.id), {
@@ -12882,76 +13300,238 @@
 
     // ==================== MICRÓFONO INTELIGENTE DE KIA ====================
     // Interpreta el texto dictado (o escrito) desde el micrófono de la mascota
-    // y decide qué crear: nota, tarea/recordatorio, gasto, ingreso o ahorro.
-    // No guarda nada por su cuenta: regresa un resumen + una función save()
-    // que sólo se ejecuta si el usuario confirma en la tarjeta de Kia.
+    // y decide qué hacer en TODA la app: ajustar saldos, registrar movimientos
+    // y transferencias, notas (normales y de dinero), tareas, eventos,
+    // recordatorios, DieCasts, Bóveda, consultas con totales, navegación por
+    // secciones, tema, exportaciones y cálculos. No guarda nada por su cuenta:
+    // regresa un resumen editable o una acción con save() que solo se ejecuta
+    // si el usuario confirma en la tarjeta de Kia.
     function stripAccentsKia(s) {
       return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     }
 
-    function findFirstAmountKia(text) {
-      // Antes: /\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+/g
-      // Esa primera alternativa (con el * en vez de +) hacía match parcial en números
-      // sin separador de miles: para "1500" el motor de regex encontraba "150" como
-      // coincidencia válida (3 dígitos + cero repeticiones del grupo de miles) y se
-      // quedaba con eso, sin intentar la segunda alternativa "\d+" que sí habría
-      // capturado el número completo. Resultado: cualquier cifra de 4+ dígitos sin
-      // comas se guardaba truncada a sus primeros 3 dígitos.
-      // Ahora: la primera alternativa exige AL MENOS un grupo de miles (el + en vez
-      // de *), así que solo aplica a números realmente separados por comas/puntos
-      // (ej. "1,500" o "12.500,50"); cualquier otro número entero, sin importar su
-      // longitud, cae en la segunda alternativa y se captura completo.
-      const matches = text.match(/\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g);
-      if (!matches || !matches.length) return null;
-      let raw = matches[0];
-      if (raw.includes(',') && raw.includes('.')) {
-        raw = raw.replace(/,/g, '');
-      } else if (raw.includes(',')) {
-        const parts = raw.split(',');
-        raw = parts[parts.length - 1].length === 3 ? raw.replace(/,/g, '') : raw.replace(',', '.');
+    function kiaNormalize(s) {
+      return stripAccentsKia(s || '').toLowerCase().replace(/[¿?¡!]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    // ¿La frase aparece como palabras completas? Evita falsos positivos de
+    // subcadena: "nu" dentro de "nuevo", "gas" dentro de "gasolina" al buscar
+    // otra cosa, "mes" dentro de "mesa", etc.
+    function kiaPhraseIndex(haystack, phrase) {
+      const h = ' ' + kiaNormalize(haystack).replace(/[^a-z0-9]+/g, ' ') + ' ';
+      const ph = kiaNormalize(phrase).replace(/[^a-z0-9]+/g, ' ').trim();
+      if (!ph) return -1;
+      return h.indexOf(' ' + ph + ' ');
+    }
+    function kiaHasPhrase(haystack, phrase) { return kiaPhraseIndex(haystack, phrase) !== -1; }
+
+    // ---------- Cantidades: dígitos y palabras en español ----------
+    // "gasté doscientos pesos", "mil quinientos", "tres mil quinientos",
+    // "un millón", "150 pesos con 50 centavos", "$1,500.50", etc.
+    const KIA_NUMBER_WORDS = {
+      cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5,
+      seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12,
+      trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17,
+      dieciocho: 18, diecinueve: 19, veinte: 20, veintiuno: 21, veintiun: 21,
+      veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25,
+      veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29,
+      treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70,
+      ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200,
+      doscientas: 200, trescientos: 300, trescientas: 300, cuatrocientos: 400,
+      cuatrocientas: 400, quinientos: 500, quinientas: 500, seiscientos: 600,
+      seiscientas: 600, setecientos: 700, setecientas: 700, ochocientos: 800,
+      ochocientas: 800, novecientos: 900, novecientas: 900
+    };
+
+    // Lee un número en palabras empezando en tokens[start]. Regresa
+    // { value, end } (end = primer token ya no consumido) o null.
+    function kiaParseSpanishNumberAt(tokens, start) {
+      let i = start, total = 0, current = 0, consumed = false;
+      while (i < tokens.length) {
+        const w = tokens[i].word;
+        if (w === 'y') {
+          const next = tokens[i + 1] ? tokens[i + 1].word : '';
+          if (consumed && (next in KIA_NUMBER_WORDS)) { i++; continue; }
+          break;
+        }
+        if (w === 'mil') {
+          current = (current || 1) * 1000;
+          total += current; current = 0; consumed = true; i++; continue;
+        }
+        if (w === 'millon' || w === 'millones') {
+          current = (current || 1) * 1000000;
+          total += current; current = 0; consumed = true; i++; continue;
+        }
+        if (w in KIA_NUMBER_WORDS) {
+          current += KIA_NUMBER_WORDS[w];
+          consumed = true; i++; continue;
+        }
+        break;
       }
-      const val = parseFloat(raw);
-      return isNaN(val) ? null : val;
+      if (!consumed) return null;
+      return { value: total + current, end: i };
+    }
+
+    // Todos los montos candidatos de la frase, con puntaje según el contexto:
+    // "$500" y "500 pesos" pesan mucho; una fecha, una hora, un año o
+    // "en 3 días" se descartan como monto.
+    function findKiaAmounts(text) {
+      const t = kiaNormalize(text);
+      const candidates = [];
+      const contextScore = (start, end, value) => {
+        const before = t.slice(Math.max(0, start - 28), start);
+        const after = t.slice(end, end + 28);
+        let score = 0;
+        if (/\$\s*$/.test(before)) score += 60;
+        if (/^\s*(pesos|peso|mxn|dolares|dolar)\b/.test(after)) score += 60;
+        if (/\b(de|por|en|a|con|debo|tengo|queda|quedo|saldo|deuda|total|ajusta|pon|deja)\s*$/.test(before)) score += 12;
+        if (/^\s*(dias|dia|semanas|semana|meses|mes|anos|ano|horas|hora|minutos|minuto|%|por ciento)\b/.test(after)) score -= 120;
+        if (/\b(a las|a la)\s*$/.test(before)) score -= 120;
+        if (/^\s*(am|pm)\b/.test(after)) score -= 120;
+        if (/^\s*:\d{2}\b/.test(after)) score -= 120;
+        if (value >= 2020 && value <= 2099 && !/pesos|\$/.test(before + after)) score -= 80;
+        const monthAfter = KIA_MONTH_NAMES.some(m => new RegExp('^\\s*(de\\s+)?' + m + '\\b').test(after));
+        const monthBefore = KIA_MONTH_NAMES.some(m => new RegExp(m + '\\s+(de\\s+)?$').test(before));
+        if ((monthAfter || monthBefore) && value <= 31) score -= 120;
+        return score;
+      };
+      const addCents = (value, end) => {
+        const after = t.slice(end, end + 40);
+        const centsMatch = after.match(/^\s*(?:pesos\s+)?(?:con|y)\s+(\d{1,2})\s+centavos\b/);
+        if (centsMatch) return Math.round((value + parseInt(centsMatch[1], 10) / 100) * 100) / 100;
+        return value;
+      };
+
+      // Dígitos: 1500, 1,500, 12.500,50, 150.50, $500
+      const digitRe = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g;
+      let m;
+      while ((m = digitRe.exec(t)) !== null) {
+        let raw = m[0];
+        if (raw.includes(',') && raw.includes('.')) raw = raw.replace(/,/g, '');
+        else if (raw.includes(',')) {
+          const parts = raw.split(',');
+          raw = parts[parts.length - 1].length === 3 ? raw.replace(/,/g, '') : raw.replace(',', '.');
+        }
+        const val = parseFloat(raw);
+        if (isNaN(val)) continue;
+        const start = m.index, end = m.index + m[0].length;
+        candidates.push({ value: addCents(val, end), start, end, score: contextScore(start, end, val) + 5, raw: m[0] });
+      }
+
+      // Palabras: doscientos, mil quinientos, un millón, etc.
+      const tokens = [];
+      const tokenRe = /[a-z]+/g;
+      while ((m = tokenRe.exec(t)) !== null) tokens.push({ word: m[0], start: m.index, end: m.index + m[0].length });
+      for (let i = 0; i < tokens.length; i++) {
+        const w = tokens[i].word;
+        const nextWord = tokens[i + 1] ? tokens[i + 1].word : '';
+        const isNumberStart = (w in KIA_NUMBER_WORDS) || w === 'mil' || w === 'millon' || w === 'millones';
+        if (!isNumberStart) continue;
+        // "un/una" solo cuenta si sigue escala o dinero ("un mil", "una deuda" no)
+        if ((w === 'un' || w === 'una' || w === 'uno') && !['mil', 'millon', 'millones', 'pesos', 'peso'].includes(nextWord)) continue;
+        const parsed = kiaParseSpanishNumberAt(tokens, i);
+        if (!parsed || parsed.value <= 0) continue;
+        const start = tokens[i].start;
+        const end = tokens[parsed.end - 1].end;
+        let value = parsed.value;
+        // Centavos en palabras: "ciento cincuenta pesos con cincuenta centavos"
+        const afterText = t.slice(end, end + 60);
+        const centsWords = afterText.match(/^\s*(?:pesos\s+)?(?:con|y)\s+([a-z]+(?:\s+y\s+[a-z]+)?)\s+centavos\b/);
+        if (centsWords) {
+          const centTokens = centsWords[1].split(/\s+/).map(word => ({ word }));
+          const centParsed = kiaParseSpanishNumberAt(centTokens, 0);
+          if (centParsed && centParsed.value < 100) value = Math.round((value + centParsed.value / 100) * 100) / 100;
+        }
+        candidates.push({ value, start, end, score: contextScore(start, end, value), raw: t.slice(start, end) });
+        i = parsed.end - 1;
+      }
+
+      return candidates
+        .filter(c => c.score > -60)
+        .sort((a, b) => (b.score - a.score) || (a.start - b.start));
+    }
+
+    function findFirstAmountKia(text) {
+      const candidates = findKiaAmounts(text);
+      return candidates.length ? candidates[0].value : null;
+    }
+
+    // Monto pegado a una frase guía ("ahora debo X", "saldo en X", "ponla en X"):
+    // en "pagué 1800 y ahora debo 3200" el monto bueno es 3200, no el primero.
+    function findKiaAmountAfter(text, guidePatterns) {
+      const t = kiaNormalize(text);
+      const candidates = findKiaAmounts(text);
+      for (const pattern of guidePatterns) {
+        const match = t.match(pattern);
+        if (!match) continue;
+        const guideEnd = match.index + match[0].length;
+        const near = candidates
+          .filter(c => c.start >= guideEnd - 2 && c.start - guideEnd <= 45)
+          .sort((a, b) => a.start - b.start);
+        if (near.length) return near[0].value;
+      }
+      return null;
     }
 
     function findKiaSubcategory(t, type) {
-      const normalized = stripAccentsKia(t || '').toLowerCase();
+      const normalized = kiaNormalize(t);
       const dynamic = (customSubcategories && customSubcategories.length ? customSubcategories : DEFAULT_SUBCATEGORIES)
         .filter(s => s.type === type);
+      const existingByName = {};
+      dynamic.forEach(s => { existingByName[kiaNormalize(s.name)] = s.name; });
+      const pickExisting = (names) => {
+        for (const name of names) {
+          const found = existingByName[kiaNormalize(name)];
+          if (found) return found;
+        }
+        return null;
+      };
 
-      // Primero intenta encontrar las subcategorías reales creadas en la app.
-      let bestDynamic = null;
-      let bestScore = 0;
+      // Primero las subcategorías reales de la app, por palabras completas.
+      let bestDynamic = null, bestScore = 0;
       dynamic.forEach(sub => {
-        const name = stripAccentsKia(sub.name || '').toLowerCase();
+        const name = kiaNormalize(sub.name || '');
         if (!name) return;
-        const tokens = name.split(/\s+/).filter(w => w.length >= 3);
-        let score = normalized.includes(name) ? 100 : 0;
-        tokens.forEach(tok => { if (normalized.includes(tok)) score += tok.length >= 5 ? 8 : 5; });
+        let score = kiaHasPhrase(normalized, name) ? 100 : 0;
+        name.split(/\s+/).filter(w => w.length >= 3).forEach(tok => {
+          if (kiaHasPhrase(normalized, tok)) score += tok.length >= 5 ? 8 : 5;
+        });
         if (score > bestScore) { bestScore = score; bestDynamic = sub.name; }
       });
       if (bestDynamic && bestScore >= 5) return bestDynamic;
 
+      // Diccionario de conceptos cotidianos -> subcategoría existente.
+      // Solo se devuelve una que exista de verdad en la app.
       const dictionaries = {
         gasto: [
-          { keys: ['comida','comi','restaurante','taco','tacos','super','supermercado','cafe','desayuno','almuerzo','cena','antojo','hamburguesa','pizza'], name: 'Comida' },
-          { keys: ['uber','taxi','gasolina','camion','metro','transporte','autobus','pasaje','didi','combustible','estacionamiento'], name: 'Transporte' },
-          { keys: ['luz','agua','internet','renta','netflix','servicio','telefono','celular','electricidad','gas'], name: 'Servicios' },
-          { keys: ['cine','boleto','juego','videojuego','diversion','concierto','salida','peli','pelicula','streaming'], name: 'Diversión' },
-          { keys: ['ropa','zapatos','amazon','compras','tienda','mercado','regalo'], name: 'Compras' }
+          { keys: ['comida','comi','restaurante','taco','tacos','super','supermercado','despensa','cafe','desayuno','almuerzo','cena','antojo','hamburguesa','pizza','sushi','mercado','verduras','fruta','carne','pollo'], names: ['Comida'] },
+          { keys: ['uber','taxi','gasolina','camion','metro','transporte','autobus','pasaje','didi','combustible','estacionamiento','caseta','peaje','llanta','taller','mecanico'], names: ['Transporte'] },
+          { keys: ['luz','agua','internet','renta','netflix','servicio','telefono','celular','electricidad','gas','suscripcion','spotify','disney','hbo','impuesto','predial','tenencia','comision','intereses','interes','anualidad'], names: ['Servicios'] },
+          { keys: ['cine','boleto','juego','videojuego','diversion','concierto','salida','peli','pelicula','streaming','fiesta','bar','cerveza'], names: ['Diversión'] },
+          { keys: ['ropa','zapatos','amazon','compras','tienda','regalo','tenis','camisa','pantalon'], names: ['Compras'] },
+          { keys: ['farmacia','doctor','medico','medicina','salud','dentista','consulta','hospital','laboratorio'], names: ['Salud', 'Servicios'] },
+          { keys: ['escuela','colegio','curso','libro','utiles','educacion','universidad','inscripcion'], names: ['Educación', 'Servicios'] },
+          { keys: ['mascota','perro','gato','veterinario','croquetas'], names: ['Mascotas', 'Compras'] },
+          { keys: ['hogar','casa','mueble','herramienta','ferreteria','limpieza'], names: ['Hogar', 'Compras'] }
         ],
         ingreso: [
-          { keys: ['sueldo','salario','nomina','quincena','pago de nomina'], name: 'Sueldo' },
-          { keys: ['inversion','inversiones','dividendo','accion','acciones','cripto','rendimiento'], name: 'Inversiones' },
-          { keys: ['regalo','aguinaldo','bono','premio'], name: 'Regalos' }
+          { keys: ['sueldo','salario','nomina','quincena','pago de nomina','me pagaron el sueldo'], names: ['Sueldo'] },
+          { keys: ['inversion','inversiones','dividendo','accion','acciones','cripto','rendimiento','cetes','intereses a favor'], names: ['Inversiones'] },
+          { keys: ['regalo','aguinaldo','bono','premio','reembolso','devolucion'], names: ['Regalos'] },
+          { keys: ['venta','vendi','vendido'], names: ['Ventas', 'Regalos'] }
         ],
         ahorro: [
-          { keys: ['emergencia','fondo','imprevisto'], name: 'Fondo Emergencias' },
-          { keys: ['viaje','vacacion','vacaciones','turismo'], name: 'Viajes' }
+          { keys: ['emergencia','fondo','imprevisto'], names: ['Fondo Emergencias'] },
+          { keys: ['viaje','vacacion','vacaciones','turismo','playa'], names: ['Viajes'] }
         ]
       };
       const list = dictionaries[type] || [];
-      for (const entry of list) if (entry.keys.some(k => normalized.includes(k))) return entry.name;
+      for (const entry of list) {
+        if (entry.keys.some(k => kiaHasPhrase(normalized, k))) {
+          const found = pickExisting(entry.names);
+          if (found) return found;
+        }
+      }
       return null;
     }
 
@@ -12959,37 +13539,98 @@
     // "mi tarjeta de crédito" no compita por puntos contra el nombre real de la cuenta).
     const KIA_ACCOUNT_STOPWORDS = ['de', 'la', 'el', 'los', 'las', 'mi', 'mis', 'con', 'tarjeta', 'cuenta', 'banco', 'del'];
 
-    function findKiaAccount(t) {
-      const normalized = stripAccentsKia(t || '').toLowerCase();
-      const splitCompoundWords = name => stripAccentsKia(name || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+    // Puntúa TODAS las cuentas contra la frase, por palabras completas y con
+    // la posición donde se mencionó cada una (clave para transferencias:
+    // "de efectivo a Nu" -> origen primero, destino después).
+    function scoreKiaAccounts(t, options) {
+      const opts = options || {};
+      const normalized = kiaNormalize(t);
       const compact = normalized.replace(/[^a-z0-9]+/g, '');
-
       const aliasMap = {
-        'efectivo': ['cash','efectivo','mano'],
-        'tarjeta': ['tarjeta','tdc','credito','credit card'],
-        'banco': ['banco','cuenta bancaria'],
-        'mercadolibre': ['mercadolibre','mercado libre','mercado'],
-        'nu': ['nu'], 'bbva': ['bbva'], 'santander': ['santander'], 'banorte': ['banorte'],
-        'paypal': ['paypal'], 'oxxo': ['oxxo']
+        'efectivo': ['cash', 'efectivo', 'en mano', 'la cartera', 'mi cartera'],
+        'tarjeta': ['tarjeta', 'tdc', 'credito', 'credit card'],
+        'banco': ['banco', 'cuenta bancaria', 'cuenta de banco'],
+        'mercadolibre': ['mercadolibre', 'mercado libre', 'mercado pago', 'mercadopago'],
+        'nu': ['nu', 'nubank'], 'bbva': ['bbva', 'bancomer'], 'santander': ['santander'],
+        'banorte': ['banorte'], 'banamex': ['banamex', 'citibanamex'], 'hsbc': ['hsbc'],
+        'scotiabank': ['scotiabank', 'scotia'], 'paypal': ['paypal'], 'oxxo': ['oxxo', 'spin'],
+        'cetes': ['cetes', 'cetesdirecto'], 'uala': ['uala'], 'klar': ['klar'],
+        'stori': ['stori'], 'rappi': ['rappi'], 'didi': ['didi'], 'amazon': ['amazon']
       };
 
-      let best = null, bestScore = 0;
-      accounts.forEach(a => {
-        const name = splitCompoundWords(a.name).toLowerCase();
+      return accounts.map(a => {
+        const name = stripAccentsKia(a.name || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
         const nameCompact = name.replace(/[^a-z0-9]+/g, '');
-        const words = name.split(/\s+/).filter(w => w.length >= 2 && !KIA_ACCOUNT_STOPWORDS.includes(w));
-        let score = 0;
-        if (name && normalized.includes(name)) score += 100;
-        if (nameCompact && compact.includes(nameCompact)) score += 45;
-        words.forEach(w => { if (normalized.includes(w)) score += w.length >= 5 ? 12 : 7; });
+        const words = name.split(/[^a-z0-9]+/).filter(w => w.length >= 2 && !KIA_ACCOUNT_STOPWORDS.includes(w));
+        let score = 0, pos = Infinity;
+        const note = (idx, points) => { if (idx !== -1) { score += points; if (idx < pos) pos = idx; } };
+
+        note(kiaPhraseIndex(normalized, name), 100);
+        if (nameCompact.length >= 3 && compact.includes(nameCompact)) {
+          score += 45;
+          const approx = normalized.indexOf(nameCompact.slice(0, Math.min(4, nameCompact.length)));
+          if (approx !== -1 && approx < pos) pos = approx;
+        }
+        words.forEach(w => note(kiaPhraseIndex(normalized, w), w.length >= 5 ? 14 : 9));
         Object.entries(aliasMap).forEach(([key, aliases]) => {
-          if (nameCompact.includes(key) || name.includes(key)) aliases.forEach(al => { if (normalized.includes(al)) score += 18; });
+          if (nameCompact.includes(key) || words.includes(key)) {
+            aliases.forEach(al => note(kiaPhraseIndex(normalized, al), 20));
+          }
         });
-        if (a.accountType === 'credito' && /tarjeta|tdc|credito|credit/.test(normalized)) score += 5;
-        if (score > bestScore) { bestScore = score; best = a; }
-      });
-      if (best && bestScore > 0) return best;
+        if (a.accountType === 'credito') {
+          if (/\b(tarjeta|tdc|credito|deuda)\b/.test(normalized)) score += opts.preferCredit ? 30 : 8;
+          if (opts.preferDebit) score -= 25;
+        } else {
+          if (opts.preferCredit) score -= 25;
+          if (opts.preferDebit) score += 10;
+        }
+        if (opts.excludeId && a.id === opts.excludeId) score = -999;
+        return { acc: a, score, pos };
+      }).sort((x, y) => (y.score - x.score) || (x.pos - y.pos));
+    }
+
+    function findKiaAccount(t, options) {
+      const opts = options || {};
+      const scored = scoreKiaAccounts(t, opts);
+      if (scored.length && scored[0].score >= 7) return scored[0].acc;
+      if (opts.allowDefault === false) return null;
+      if (opts.preferCredit) {
+        const credit = accounts.find(a => a.accountType === 'credito');
+        if (credit) return credit;
+      }
       return accounts.find(a => a.isDefault) || accounts[0] || null;
+    }
+
+    // Origen y destino para transferencias / pago de tarjeta:
+    // "pasa 500 de efectivo a Nu", "pagué la tarjeta Nu desde BBVA".
+    function findKiaAccountPair(t, options) {
+      const opts = options || {};
+      const normalized = kiaNormalize(t);
+      const segmentMatch = normalized.match(/\b(?:de|desde)\s+(.+?)\s+(?:a|hacia|para)\s+(.+)$/);
+      if (segmentMatch) {
+        const from = findKiaAccount(segmentMatch[1], { allowDefault: false });
+        const to = findKiaAccount(segmentMatch[2], { allowDefault: false, preferCredit: opts.preferCreditDest });
+        if (from && to && from.id !== to.id) return { from, to };
+        if (from && !to) return { from, to: findKiaAccount(t, { allowDefault: false, excludeId: from.id, preferCredit: opts.preferCreditDest }) };
+        if (!from && to) return { from: findKiaAccount(t, { allowDefault: false, excludeId: to.id }), to };
+      }
+      const mentioned = scoreKiaAccounts(t, opts)
+        .filter(x => x.score >= 7 && x.pos !== Infinity)
+        .sort((a, b) => a.pos - b.pos);
+      const unique = [];
+      mentioned.forEach(x => { if (!unique.some(u => u.acc.id === x.acc.id)) unique.push(x); });
+      if (unique.length >= 2) return { from: unique[0].acc, to: unique[1].acc };
+      if (unique.length === 1) {
+        const only = unique[0].acc;
+        if (opts.preferCreditDest && only.accountType === 'credito') {
+          return { from: findKiaAccount(t, { allowDefault: true, excludeId: only.id, preferDebit: true }), to: only };
+        }
+        return { from: only, to: findKiaAccount(t, { allowDefault: false, excludeId: only.id, preferCredit: opts.preferCreditDest }) };
+      }
+      return {
+        from: findKiaAccount(t, { allowDefault: true, preferDebit: true }),
+        to: opts.preferCreditDest ? findKiaAccount(t, { allowDefault: false, preferCredit: true }) : null
+      };
     }
 
     // Nombres de mes tal cual aparecen en los selects del calendario (#month-select),
@@ -13017,34 +13658,74 @@
     // el mismo caso que findKiaDateTime ya cubre con números.
     const KIA_HOUR_WORDS = { una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
 
-    function findKiaDateTime(t) {
+    // Repetición de un recordatorio: "cada día", "cada semana / todos los
+    // lunes", "cada mes", "cada año".
+    function findKiaRepeat(t) {
+      if (/\b(cada dia|diariamente|todos los dias)\b/.test(t)) return 'daily';
+      if (/\b(cada semana|semanalmente|todas las semanas|todos los (lunes|martes|miercoles|jueves|viernes|sabados|domingos))\b/.test(t)) return 'weekly';
+      if (/\b(cada mes|mensualmente|todos los meses)\b/.test(t)) return 'monthly';
+      if (/\b(cada ano|anualmente|todos los anos)\b/.test(t)) return 'annually';
+      return 'once';
+    }
+
+    // Detecta fecha/hora en lenguaje natural. Con { past: true } interpreta
+    // los días de la semana y fechas sin año como pasado (para registrar un
+    // gasto que ya ocurrió: "el lunes gasté..."); sin eso, como futuro
+    // (recordatorios y eventos). También entiende "en 2 horas",
+    // "dentro de 30 minutos", "el día 15", "en 3 meses" y repeticiones.
+    function findKiaDateTime(t, options) {
+      const opts = options || {};
       const now = new Date();
       let date = null;
+      let time = null;
+      const repeat = findKiaRepeat(t);
 
-      if (/pasado\s*manana/.test(t)) {
-        date = new Date(now); date.setDate(date.getDate() + 2);
-      } else if (/\bmanana\b/.test(t)) {
-        date = new Date(now); date.setDate(date.getDate() + 1);
-      } else if (/\bhoy\b/.test(t)) {
-        date = new Date(now);
-      } else {
-        const days = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
-        for (let i = 0; i < days.length; i++) {
-          if (t.includes(days[i])) {
-            date = new Date(now);
-            let diff = (i - now.getDay() + 7) % 7;
-            if (diff === 0) diff = 7;
-            date.setDate(date.getDate() + diff);
-            break;
+      // "en 2 horas" / "dentro de 30 minutos" / "en una hora": fecha y hora exactas
+      const relTimeMatch = t.match(/\b(?:en|dentro de)\s+(\d{1,3}|una|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta|cuarenta|cincuenta|sesenta)\s+(minutos?|horas?)\b/);
+      if (relTimeMatch) {
+        const wordValues = { una: 1, un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60 };
+        const n = /^\d+$/.test(relTimeMatch[1]) ? parseInt(relTimeMatch[1], 10) : (wordValues[relTimeMatch[1]] || 0);
+        if (n > 0) {
+          const target = new Date(now.getTime() + n * (relTimeMatch[2].startsWith('hora') ? 3600000 : 60000));
+          date = target;
+          time = { h: target.getHours(), m: target.getMinutes() };
+        }
+      }
+
+      if (!date) {
+        if (/pasado\s*manana/.test(t)) {
+          date = new Date(now); date.setDate(date.getDate() + 2);
+        } else if (/\bantier\b|\banteayer\b/.test(t)) {
+          date = new Date(now); date.setDate(date.getDate() - 2);
+        } else if (/\bmanana\b/.test(t)) {
+          date = new Date(now); date.setDate(date.getDate() + 1);
+        } else if (/\bayer\b/.test(t)) {
+          date = new Date(now); date.setDate(date.getDate() - 1);
+        } else if (/\bhoy\b/.test(t)) {
+          date = new Date(now);
+        } else {
+          const days = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+          for (let i = 0; i < days.length; i++) {
+            if (kiaHasPhrase(t, days[i]) || kiaHasPhrase(t, days[i] + 's')) {
+              date = new Date(now);
+              if (opts.past) {
+                let back = (now.getDay() - i + 7) % 7;
+                if (back === 0 && /\b(pasado|anterior)\b/.test(t)) back = 7;
+                date.setDate(date.getDate() - back);
+              } else {
+                let diff = (i - now.getDay() + 7) % 7;
+                if (diff === 0 && !/\b(este|esta|hoy)\b/.test(t)) diff = 7;
+                date.setDate(date.getDate() + diff);
+              }
+              break;
+            }
           }
         }
       }
 
-      // Fecha explícita con nombre de mes ("el 15 de agosto", "agosto 3", "3 de
-      // diciembre del 2027"): antes solo se entendían "hoy/mañana/pasado mañana" o
-      // un día de la semana, así que pedir un evento para una fecha concreta del
-      // calendario (la forma más natural de hablar) no se reconocía. Se usan los
-      // mismos nombres de mes que ya existen en el selector del calendario.
+      // Fecha explícita con nombre de mes ("el 15 de agosto", "agosto 3",
+      // "3 de diciembre del 2027"). Sin año: futuro -> próxima vez que caiga;
+      // pasado -> la vez más reciente. Día inválido (31 de febrero) no se acepta.
       if (date === null) {
         const monthIdx = findKiaMonthIndex(t);
         if (monthIdx !== null) {
@@ -13055,35 +13736,50 @@
           if (dayBeforeMonth) day = parseInt(dayBeforeMonth[1], 10);
           else if (dayAfterMonth) day = parseInt(dayAfterMonth[1], 10);
           const yearMatch = t.match(/\b(20\d{2})\b/);
-          const year = yearMatch ? parseInt(yearMatch[1], 10) : now.getFullYear();
           if (day !== null && day >= 1 && day <= 31) {
-            const candidate = new Date(year, monthIdx, day);
-            if (!isNaN(candidate.getTime())) date = candidate;
+            const makeDate = (year) => {
+              const candidate = new Date(year, monthIdx, day);
+              return (candidate.getMonth() === monthIdx && candidate.getDate() === day) ? candidate : null;
+            };
+            if (yearMatch) {
+              date = makeDate(parseInt(yearMatch[1], 10));
+            } else {
+              date = makeDate(now.getFullYear());
+              if (date) {
+                const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                if (!opts.past && date < todayStart) date = makeDate(now.getFullYear() + 1);
+                if (opts.past && date > todayStart) date = makeDate(now.getFullYear() - 1);
+              }
+            }
           }
         }
       }
 
-      // Fecha relativa en días/semanas ("en 3 dias", "dentro de 2 semanas", "en
-      // una semana", "la proxima semana"): forma muy natural de pedir un
-      // recordatorio a futuro sin decir el día exacto, que antes no se
-      // reconocía en absoluto (se guardaba sin fecha). Solo se intenta si nada
-      // de lo anterior (más específico) ya encontró una fecha.
+      // Relativo en días/semanas/meses/años ("en 3 días", "hace 2 semanas",
+      // "la próxima semana", "en un mes", "hace un año")
       if (date === null) {
-        const relDaysMatch = t.match(/\b(?:en|dentro de)\s+(\d{1,2})\s+d[ií]as?\b/);
-        const relWeeksMatch = t.match(/\b(?:en|dentro de)\s+(\d{1,2})\s+semanas?\b/);
-        if (relDaysMatch) {
-          date = new Date(now); date.setDate(date.getDate() + parseInt(relDaysMatch[1], 10));
-        } else if (relWeeksMatch) {
-          date = new Date(now); date.setDate(date.getDate() + (7 * parseInt(relWeeksMatch[1], 10)));
-        } else if (/\ben una semana\b/.test(t) || /\bla (proxima semana|semana que viene|semana entrante)\b/.test(t)) {
+        const relMatch = t.match(/\b(en|dentro de|hace)\s+(\d{1,3}|una|un|dos|tres|cuatro|cinco|seis)\s+(dias?|semanas?|meses|mes|anos?)\b/);
+        if (relMatch) {
+          const wordValues = { una: 1, un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6 };
+          const n = /^\d+$/.test(relMatch[2]) ? parseInt(relMatch[2], 10) : (wordValues[relMatch[2]] || 0);
+          const sign = relMatch[1] === 'hace' ? -1 : 1;
+          date = new Date(now);
+          if (relMatch[3].startsWith('dia')) date.setDate(date.getDate() + sign * n);
+          else if (relMatch[3].startsWith('semana')) date.setDate(date.getDate() + sign * 7 * n);
+          else if (relMatch[3].startsWith('mes')) date.setMonth(date.getMonth() + sign * n);
+          else date.setFullYear(date.getFullYear() + sign * n);
+        } else if (/\b(la proxima semana|la semana que viene|la semana entrante)\b/.test(t)) {
           date = new Date(now); date.setDate(date.getDate() + 7);
+        } else if (/\b(la semana pasada|la semana anterior)\b/.test(t)) {
+          date = new Date(now); date.setDate(date.getDate() - 7);
+        } else if (/\b(el proximo mes|el mes que viene|el mes entrante)\b/.test(t)) {
+          date = new Date(now); date.setMonth(date.getMonth() + 1);
+        } else if (/\b(el mes pasado|el mes anterior)\b/.test(t)) {
+          date = new Date(now); date.setMonth(date.getMonth() - 1);
         }
       }
 
-      // Fecha numérica corta ("15/08", "15-08-2027"): el habla casi nunca genera
-      // una fecha con "/", pero es una forma común de escribirla a mano en el
-      // cuadro de texto de Kia cuando el micrófono no entendió bien. Día y mes
-      // en ese orden, igual que el resto de la app.
+      // Fecha numérica corta ("15/08", "15-08-2027"), día/mes como el resto de la app
       if (date === null) {
         const numericDateMatch = t.match(/\b(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?\b/);
         if (numericDateMatch) {
@@ -13093,34 +13789,47 @@
           if (year < 100) year += 2000;
           if (day >= 1 && day <= 31 && monthNum >= 0 && monthNum <= 11) {
             const candidate = new Date(year, monthNum, day);
-            if (!isNaN(candidate.getTime())) date = candidate;
+            if (candidate.getMonth() === monthNum && candidate.getDate() === day) date = candidate;
           }
         }
       }
 
-      let time = null;
-      // 1) Hora numérica ("a las 5", "5:30pm", "a las 3 de la tarde"). Se agrega
-      // soporte opcional para "y media"/"y cuarto" entre la hora y el
-      // am/pm/tarde-noche (antes esa parte se ignoraba por completo y el minuto
-      // siempre quedaba en 0, ej. "a las 3 y media" se guardaba como 3:00 en vez
-      // de 3:30).
-      if (/\d{1,2}(:\d{2})?\s*(am|pm)/.test(t) || t.includes(' a las ')) {
-        const timeMatch = t.match(/(\d{1,2})(?::(\d{2}))?\s*(?:y\s+(media|cuarto))?\s*(am|pm|de la manana|de la tarde|de la noche)?/);
-        if (timeMatch) {
-          let h = parseInt(timeMatch[1], 10);
-          const m = timeMatch[2] ? parseInt(timeMatch[2], 10) : (timeMatch[3] === 'media' ? 30 : (timeMatch[3] === 'cuarto' ? 15 : 0));
-          const suffix = timeMatch[4] || '';
-          if ((suffix.includes('pm') || suffix.includes('tarde') || suffix.includes('noche')) && h < 12) h += 12;
-          if (suffix.includes('am') && h === 12) h = 0;
-          if (h >= 0 && h <= 23 && m >= 0 && m <= 59) time = { h, m };
+      // "el día 15" / "cada día 1": ese día del mes que corresponda
+      if (date === null) {
+        const dayOfMonthMatch = t.match(/\b(?:el\s+)?dia\s+(\d{1,2})\b/);
+        if (dayOfMonthMatch) {
+          const day = parseInt(dayOfMonthMatch[1], 10);
+          if (day >= 1 && day <= 31) {
+            const makeDate = (year, month) => {
+              const lastDay = new Date(year, month + 1, 0).getDate();
+              return new Date(year, month, Math.min(day, lastDay));
+            };
+            date = makeDate(now.getFullYear(), now.getMonth());
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            if (!opts.past && date < todayStart) date = makeDate(now.getFullYear(), now.getMonth() + 1);
+            if (opts.past && date > todayStart) date = makeDate(now.getFullYear(), now.getMonth() - 1);
+          }
         }
       }
 
-      // 2) Hora dicha con palabra ("a la una", "a las tres y cuarto de la
-      // tarde"), que el paso anterior no captura porque exige un dígito. Solo
-      // se intenta si el paso anterior no encontró nada, para no tocar ningún
-      // caso que ya funcionaba.
+      // ---- Hora ----
       if (!time) {
+        // 1) Numérica anclada: "a las 5", "a las 5:30 pm", "5 de la tarde", "17:30"
+        const numericTime = t.match(/\ba\s+la[s]?\s+(\d{1,2})(?::(\d{2}))?\s*(?:y\s+(media|cuarto))?\s*(am|pm|de la manana|de la tarde|de la noche)?/)
+          || t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(?:y\s+(media|cuarto))?\s+(am|pm|de la manana|de la tarde|de la noche)\b/)
+          || t.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+        if (numericTime) {
+          let h = parseInt(numericTime[1], 10);
+          const m = numericTime[2] ? parseInt(numericTime[2], 10) : (numericTime[3] === 'media' ? 30 : (numericTime[3] === 'cuarto' ? 15 : 0));
+          const suffix = numericTime[4] || '';
+          if ((suffix.includes('pm') || suffix.includes('tarde') || suffix.includes('noche')) && h < 12) h += 12;
+          else if (!suffix && h >= 1 && h <= 7) h += 12;
+          if ((suffix.includes('am') || suffix.includes('manana')) && h === 12) h = 0;
+          if (h >= 0 && h <= 23 && m >= 0 && m <= 59) time = { h, m };
+        }
+      }
+      if (!time) {
+        // 2) Con palabra: "a la una", "a las tres y cuarto de la tarde"
         const hourWordsPattern = Object.keys(KIA_HOUR_WORDS).join('|');
         const wordTimeMatch = t.match(new RegExp('\\ba\\s+la[s]?\\s+(' + hourWordsPattern + ')\\b(?:\\s+y\\s+(media|cuarto))?\\s*(am|pm|de la manana|de la tarde|de la noche)?'));
         if (wordTimeMatch) {
@@ -13128,17 +13837,13 @@
           const m = wordTimeMatch[2] === 'media' ? 30 : (wordTimeMatch[2] === 'cuarto' ? 15 : 0);
           const suffix = wordTimeMatch[3] || '';
           if ((suffix.includes('pm') || suffix.includes('tarde') || suffix.includes('noche')) && h < 12) h += 12;
-          if (suffix.includes('am') && h === 12) h = 0;
+          else if (!suffix && h >= 1 && h <= 7) h += 12;
+          if ((suffix.includes('am') || suffix.includes('manana')) && h === 12) h = 0;
           time = { h, m };
         }
       }
-
-      // 3) Franja del día sin hora exacta ("por la tarde", "en la noche", "a
-      // mediodia"): antes, sin una hora precisa, el recordatorio se guardaba
-      // sin hora y la notificación nunca llegaba a sonar. Se usa una hora
-      // aproximada típica para esa franja, solo cuando nada más específico se
-      // encontró arriba.
       if (!time) {
+        // 3) Franja del día sin hora exacta
         if (/\bmedio\s*dia\b/.test(t)) time = { h: 12, m: 0 };
         else if (/\bmedia\s*noche\b/.test(t)) time = { h: 0, m: 0 };
         else if (/\b(por|en)\s+la\s+manana\b/.test(t)) time = { h: 9, m: 0 };
@@ -13146,18 +13851,60 @@
         else if (/\b(por|en)\s+la\s+noche\b/.test(t)) time = { h: 20, m: 0 };
       }
 
+      // Recordatorio con hora pero sin fecha: hoy, o mañana si ya pasó la hora
+      if (!date && time && !opts.past) {
+        date = new Date(now);
+        const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), time.h, time.m);
+        if (candidate <= now && !/\bhoy\b/.test(t)) date.setDate(date.getDate() + 1);
+      }
+
       return {
         dateStr: date ? localDateStr(date) : null,
-        timeStr: time ? String(time.h).padStart(2, '0') + ':' + String(time.m).padStart(2, '0') : null
+        timeStr: time ? String(time.h).padStart(2, '0') + ':' + String(time.m).padStart(2, '0') : null,
+        repeat
       };
     }
 
+    function cleanKiaFinancialConcept(text, type, account, toAccount, subcategoryName) {
+      let s = ' ' + (text || '') + ' ';
+      // Fecha al inicio ("ayer gasté...", "el lunes pagué...")
+      s = s.replace(/^\s*(hoy|ayer|antier|anteayer|mañana|manana|pasado mañana)\s+/i, ' ');
+      s = s.replace(/^\s*(el|la|este|esta|pasado|pasada|proximo|próximo|proxima|próxima)?\s*(lunes|martes|miercoles|miércoles|jueves|viernes|sabado|sábado|domingo)\s+/i, ' ');
+      // Verbos y muletillas del inicio
+      s = s.replace(/^\s*(registra(me)?|anota(me)?|agrega(me)?|apunta(me)?|pon(me)?|marca(me)?)\s+/i, ' ');
+      s = s.replace(/^\s*(gast[eé]|pagu[eé]|compr[eé]|me\s+compr[eé]|recib[ií]|cobr[eé]|me\s+pagaron|me\s+dieron|gan[eé]|ahorr[eé]|apart[eé]|guard[eé]|deposit[eé]|me\s+depositaron|transfer[ií]|transfiere|transferir|pasa|pasame|pásame|pas[eé]|mueve|mov[ií]|ingres[eé]|salio|salió|cost[oó])\s+/i, ' ');
+      s = s.replace(/^\s*(un\s+)?(gasto|ingreso|ahorro|pago|transferencia|abono|deposito|depósito)\s+(de|en|para|por)?\s*/i, ' ');
+      // Monto en dígitos o palabras, con o sin "pesos"
+      s = s.replace(/\$\s*\d[\d.,]*/g, ' ');
+      s = s.replace(/\b\d[\d.,]*\s*(pesos|mxn|dolares|dólares|usd)?\b/gi, ' ');
+      s = s.replace(/\b(un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|dieciséis|diecisiete|dieciocho|diecinueve|veinte|veinti\w+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscient\w+|trescient\w+|cuatrocient\w+|quinient\w+|seiscient\w+|setecient\w+|ochocient\w+|novecient\w+|mil|millon|millón|millones)(\s+y\s+\w+)?(\s+(mil|millon|millón|millones))?\s*(pesos|mxn)?\b/gi, ' ');
+      s = s.replace(/\bcon\s+\d{1,2}\s+centavos\b/gi, ' ');
+      // Fechas y horas dichas
+      s = s.replace(/\b(hoy|ayer|antier|anteayer|mañana|manana|pasado mañana)\b/gi, ' ');
+      s = s.replace(/\b(el|la|este|esta|pasado|pasada|proximo|próximo|proxima|próxima)?\s*(lunes|martes|miercoles|miércoles|jueves|viernes|sabado|sábado|domingo)\b/gi, ' ');
+      s = s.replace(/\ba\s+la[s]?\s+\d{1,2}(:\d{2})?\s*(am|pm|de la mañana|de la tarde|de la noche)?\b/gi, ' ');
+      // Cuentas mencionadas ("con efectivo", "desde BBVA", "a Nu")
+      [account, toAccount].forEach(acc => {
+        if (!acc || !acc.name) return;
+        const escaped = acc.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        s = s.replace(new RegExp('\\b(con|desde|de|en|a|hacia|para)\\s+(la\\s+|el\\s+|mi\\s+)?' + escaped + '\\b', 'gi'), ' ');
+        s = s.replace(new RegExp('\\b' + escaped + '\\b', 'gi'), ' ');
+      });
+      s = s.replace(/\b(con|desde|hacia)\s+(la\s+|el\s+|mi\s+)?(tarjeta|cuenta|efectivo|banco|tdc|credito|crédito)\b/gi, ' ');
+      // Preposiciones sueltas que quedan al inicio o al final
+      s = s.replace(/\s{2,}/g, ' ').trim();
+      s = s.replace(/^(en|de|del|para|por|con|a|al|la|el|los|las|un|una|unos|unas)\s+/i, '');
+      s = s.replace(/\s+(en|de|del|para|por|con|a|al)$/i, '');
+      s = s.replace(/^[,.\s]+|[,.\s]+$/g, '').trim();
+      if (!s || s.length < 2) s = subcategoryName || (CATEGORIES[type] ? CATEGORIES[type].label : 'Movimiento');
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    }
 
-    async function createKiaFinancialMovement(type, amount, concept, subcategoryName, account) {
+    async function createKiaFinancialMovement(type, amount, concept, subcategoryName, account, dateStr, toAccount) {
       const subList = (customSubcategories && customSubcategories.length) ? customSubcategories : DEFAULT_SUBCATEGORIES;
       const subObj = subList.find(s => s.type === type && s.name === subcategoryName);
       const movementData = {
-        date: todayLocalStr(),
+        date: dateStr || todayLocalStr(),
         type: type,
         amount: amount,
         concept: concept,
@@ -13167,6 +13914,10 @@
         subcategoryEmoji: subObj ? subObj.emoji : (CATEGORIES[type] ? CATEGORIES[type].emoji : '🏷️'),
         timestamp: new Date().toISOString()
       };
+      if (toAccount) {
+        movementData.toAccountId = toAccount.id;
+        movementData.toAccount = toAccount.name;
+      }
       // Se calcula ANTES de guardar (igual que en el formulario manual) para avisar,
       // en la misma frase que dice Kia, con cuánto quedó la cuenta usada y el total
       // entre todas las carteras.
@@ -13177,9 +13928,9 @@
 
     // Registra una compra de la colección DieCast (mismo formato que usa el formulario manual,
     // pero sin foto: la voz no puede capturar una imagen).
-    async function createKiaDiecast(amount, concept, account) {
+    async function createKiaDiecast(amount, concept, account, dateStr) {
       const movementData = {
-        date: todayLocalStr(),
+        date: dateStr || todayLocalStr(),
         type: 'diecast',
         amount: amount || 0,
         concept: concept,
@@ -13198,9 +13949,9 @@
     // Registra un pago de tarjeta de crédito (mismo formato que usa el formulario manual
     // para el tipo 'pago_tc'): cuenta de origen de la que sale el dinero y, opcionalmente,
     // la tarjeta/cuenta destino que se está pagando.
-    async function createKiaPagoTC(amount, concept, account, toAccount) {
+    async function createKiaPagoTC(amount, concept, account, toAccount, dateStr) {
       const movementData = {
-        date: todayLocalStr(),
+        date: dateStr || todayLocalStr(),
         type: 'pago_tc',
         amount: amount || 0,
         concept: concept,
@@ -13217,7 +13968,109 @@
       return balanceSummary;
     }
 
-    async function createKiaTask(text, dateStr, timeStr) {
+    // Transferencia entre cuentas propias: si el destino es crédito es un
+    // pago de tarjeta; si no, se registra como ahorro con destino, igual
+    // que el formulario manual (sale de una cuenta y entra a la otra).
+    async function createKiaTransfer(amount, concept, fromAccount, toAccount, dateStr) {
+      if (toAccount && toAccount.accountType === 'credito') {
+        return createKiaPagoTC(amount, concept, fromAccount, toAccount, dateStr);
+      }
+      return createKiaFinancialMovement('ahorro', amount, concept, 'Transferencia', fromAccount, dateStr, toAccount);
+    }
+
+    // Ajuste de saldo por voz: mismo movimiento que el botón "Ajustar" de
+    // Mis Cuentas y Carteras. La diferencia queda en el historial con el
+    // concepto que especificó el usuario.
+    async function createKiaBalanceAdjust(account, targetBalance, concept, dateStr) {
+      const currentBalance = getAccountBalance(account.id);
+      const movement = balanceAdjustMovement(account, currentBalance, targetBalance);
+      if (!movement) return null;
+      const movementData = {
+        date: dateStr || todayLocalStr(),
+        type: movement.type,
+        amount: movement.amount,
+        concept: concept,
+        accountId: account.id,
+        account: account.name,
+        subcategory: 'Ajuste de saldo',
+        subcategoryEmoji: '⚖️',
+        isBalanceAdjustment: true,
+        balanceBefore: Math.round(currentBalance * 100) / 100,
+        balanceAfter: targetBalance,
+        timestamp: new Date().toISOString()
+      };
+      const balanceSummary = buildMovementSavedSummary(movementData, null);
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'movements'), movementData);
+      return balanceSummary;
+    }
+
+    // Nota de dinero (deuda/ahorro) creada por voz, misma colección y
+    // formato que la del tablero de notas adhesivas.
+    async function createKiaMoneyNote(title, moneyKind, moneyTotal) {
+      const kind = moneyKind === 'ahorro' ? 'ahorro' : 'deuda';
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'stickyNotes'), {
+        noteType: 'money',
+        title: title,
+        text: moneyNoteText(title, kind, moneyTotal),
+        moneyKind: kind,
+        moneyTotal: moneyTotal,
+        palette: DEFAULT_ITEM_STYLE.palette,
+        color: STICKY_NOTE_COLORS[Math.floor(Math.random() * STICKY_NOTE_COLORS.length)],
+        opacity: DEFAULT_ITEM_STYLE.opacity,
+        font: DEFAULT_ITEM_STYLE.font,
+        createdAt: new Date().toISOString()
+      });
+    }
+
+    // Suma/resta directo al total de una nota de dinero ya existente
+    // (deltaTotal ya viene con el signo correcto según deuda o ahorro).
+    async function applyKiaMoneyNoteDelta(note, deltaTotal) {
+      const kind = note.moneyKind === 'ahorro' ? 'ahorro' : 'deuda';
+      const currentTotal = (typeof note.moneyTotal === 'number' && isFinite(note.moneyTotal)) ? Math.max(0, note.moneyTotal) : 0;
+      const newTotal = Math.max(0, Math.round((currentTotal + deltaTotal) * 100) / 100);
+      const newText = moneyNoteText(note.title, kind, newTotal);
+      note.moneyTotal = newTotal;
+      note.text = newText;
+      renderStickyNotes();
+      await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'stickyNotes', note.id), {
+        moneyTotal: newTotal,
+        text: newText
+      });
+      return newTotal;
+    }
+
+    async function createKiaAccount(name, accountType, initialBalance, cutoffDay, paymentDueDay) {
+      const cleanName = (name || '').trim();
+      const emoji = accountType === 'credito' ? '💳' : (/efectivo/i.test(cleanName) ? '💵' : '🏦');
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'accounts'), {
+        name: cleanName,
+        emoji: emoji,
+        initialBalance: initialBalance || 0,
+        initialBalanceDate: todayLocalStr(),
+        isDefault: false,
+        accountType: accountType === 'credito' ? 'credito' : 'debito',
+        cutoffDay: cutoffDay || null,
+        paymentDueDay: paymentDueDay || null,
+        paymentDueColor: null,
+        cardColor: null,
+        numeroCuenta: '',
+        clabe: '',
+        timestamp: new Date().toISOString()
+      });
+    }
+
+    async function createKiaSubcategory(name, type) {
+      const cleanName = (name || '').trim();
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'subcategories'), {
+        name: cleanName.charAt(0).toUpperCase() + cleanName.slice(1),
+        emoji: '🏷️',
+        type: ['gasto', 'ingreso', 'ahorro'].includes(type) ? type : 'gasto',
+        isDefault: false,
+        timestamp: new Date().toISOString()
+      });
+    }
+
+    async function createKiaTask(text, dateStr, timeStr, repeat, subitems) {
       const newTaskRef = await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'tasks'), {
         text: text,
         completed: false,
@@ -13226,8 +14079,12 @@
         color: DEFAULT_ITEM_STYLE.color,
         opacity: DEFAULT_ITEM_STYLE.opacity,
         font: DEFAULT_ITEM_STYLE.font,
-        isList: false,
-        subitems: [],
+        isList: !!(subitems && subitems.length),
+        subitems: (subitems || []).map((itemText, idx) => ({
+          id: 'si_' + Date.now().toString(36) + idx.toString(36) + Math.random().toString(36).slice(2, 6),
+          text: itemText,
+          completed: false
+        })),
         createdAt: new Date().toISOString()
       });
 
@@ -13249,7 +14106,7 @@
             date: dateStr,
             time: timeStr,
             reason: text,
-            repeat: 'once',
+            repeat: repeat || 'once',
             triggered: false,
             timestamp: new Date().toISOString()
           };
@@ -13355,6 +14212,13 @@
       const d = new Date(dateStr.length <= 10 ? dateStr + 'T00:00:00' : dateStr);
       if (isNaN(d.getTime())) return true;
       if (typeof filter === 'object') {
+        if (filter.dateStr) return dateStr.slice(0, 10) === filter.dateStr;
+        if (filter.from || filter.to) {
+          const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+          if (filter.from && day < filter.from) return false;
+          if (filter.to && day > filter.to) return false;
+          return true;
+        }
         return d.getMonth() === filter.month && d.getFullYear() === filter.year;
       }
       const now = new Date();
@@ -13373,13 +14237,43 @@
       if (filter === 'month') {
         return d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth();
       }
+      if (filter === 'lastMonth') {
+        const lm = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+        return d.getFullYear() === lm.getFullYear() && d.getMonth() === lm.getMonth();
+      }
+      if (filter === 'lastWeek') {
+        const start = new Date(today); start.setDate(start.getDate() - 14);
+        const end = new Date(today); end.setDate(end.getDate() - 7);
+        const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        return day > start && day <= end;
+      }
+      if (filter === 'year') return d.getFullYear() === today.getFullYear();
+      if (filter === 'lastYear') return d.getFullYear() === today.getFullYear() - 1;
+      if (filter === 'upcoming') {
+        const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        return day >= today;
+      }
+      if (filter === 'tomorrow') {
+        const tm = new Date(today); tm.setDate(tm.getDate() + 1);
+        return d.getFullYear() === tm.getFullYear() && d.getMonth() === tm.getMonth() && d.getDate() === tm.getDate();
+      }
       return true;
     }
 
     // Compara texto ignorando acentos/mayúsculas (igual que el resto del parser de Kia).
     function kiaTextMatches(haystack, searchText) {
       if (!searchText) return true;
-      return stripAccentsKia((haystack || '').toLowerCase()).includes(stripAccentsKia(searchText.toLowerCase()));
+      const hay = ' ' + kiaNormalize(haystack).replace(/[^a-z0-9]+/g, ' ') + ' ';
+      const stop = ['el', 'la', 'los', 'las', 'de', 'del', 'en', 'mi', 'mis', 'un', 'una', 'con', 'por', 'para'];
+      const tokens = kiaNormalize(searchText).split(/[^a-z0-9]+/)
+        .filter(w => w.length >= 2 && !stop.includes(w));
+      if (!tokens.length) return true;
+      return tokens.every(tok => {
+        if (hay.includes(' ' + tok + ' ') || hay.includes(' ' + tok)) return true;
+        if (tok.endsWith('s') && hay.includes(' ' + tok.slice(0, -1))) return true;
+        if (hay.includes(' ' + tok + 's ')) return true;
+        return false;
+      });
     }
 
     // ==================== TOTALES Y CÁLCULOS DE KIA POR VOZ ====================
@@ -13403,8 +14297,14 @@
       }
       if (dateFilter === 'today') return 'Hoy';
       if (dateFilter === 'yesterday') return 'Ayer';
+      if (dateFilter === 'tomorrow') return 'Mañana';
       if (dateFilter === 'week') return 'Esta semana';
+      if (dateFilter === 'lastWeek') return 'La semana pasada';
       if (dateFilter === 'month') return 'Este mes';
+      if (dateFilter === 'lastMonth') return 'El mes pasado';
+      if (dateFilter === 'year') return 'Este año';
+      if (dateFilter === 'lastYear') return 'El año pasado';
+      if (dateFilter === 'upcoming') return 'Próximamente';
       return 'En total';
     }
 
@@ -13419,8 +14319,13 @@
       }
       if (dateFilter === 'today') return ' hoy';
       if (dateFilter === 'yesterday') return ' ayer';
+      if (dateFilter === 'tomorrow') return ' mañana';
       if (dateFilter === 'week') return ' esta semana';
+      if (dateFilter === 'lastWeek') return ' la semana pasada';
       if (dateFilter === 'month') return ' este mes';
+      if (dateFilter === 'lastMonth') return ' el mes pasado';
+      if (dateFilter === 'year') return ' este año';
+      if (dateFilter === 'lastYear') return ' el año pasado';
       return '';
     }
 
@@ -13442,7 +14347,8 @@
     // cuentas o Bóveda) según la categoría detectada y, si el usuario dio pistas, por
     // texto y por fecha. Regresa hasta 5 resultados (del más reciente al más viejo)
     // para la mayoría de categorías; los eventos son la excepción — ver más abajo.
-    function runKiaQuery(category, searchText, dateFilter) {
+    function runKiaQuery(category, searchText, dateFilter, options) {
+      const queryOpts = options || {};
       const MOVEMENT_TYPES = ['gasto', 'ingreso', 'ahorro', 'pago_tc', 'diecast'];
       const items = [];
 
@@ -13468,30 +14374,90 @@
         return { items, emptyMessage: 'No encontré nada en tu Bóveda con eso 🤔' };
       }
 
-      if (category === 'nota') {
+      if (category === 'nota' || category === 'nota_dinero' || category === 'papelera') {
         const list = stickyNotes
-          .filter(n => kiaTextMatches(n.text, searchText))
+          .filter(n => category === 'papelera' ? !!n.deletedAt : !n.deletedAt)
+          .filter(n => category !== 'nota_dinero' || n.noteType === 'money')
+          .filter(n => !queryOpts.moneyKind || n.moneyKind === queryOpts.moneyKind)
+          .filter(n => kiaTextMatches(((n.title || '') + ' ' + (n.text || '')).trim(), searchText))
           .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
-          .slice(0, 5);
+          .slice(0, category === 'nota_dinero' ? 10 : 5);
         list.forEach(n => {
+          const isMoney = n.noteType === 'money';
+          const isTable = n.noteType === 'table';
           items.push({
             id: n.id,
-            kind: 'nota',
-            icon: '📝',
-            title: (n.text || '').slice(0, 90),
-            subtitle: 'Nota',
+            kind: category === 'papelera' ? 'nota_papelera' : 'nota',
+            icon: isMoney ? (n.moneyKind === 'ahorro' ? '🐷' : '💸') : (isTable ? '📋' : '📝'),
+            title: isMoney
+              ? (n.title || 'Sin título') + ' — ' + formatCurrency(typeof n.moneyTotal === 'number' ? n.moneyTotal : 0)
+              : (n.title || n.text || '').slice(0, 90),
+            subtitle: category === 'papelera' ? 'En la papelera de notas'
+              : isMoney ? ('Nota de ' + (n.moneyKind === 'ahorro' ? 'ahorro' : 'deuda'))
+              : isTable ? 'Nota tabla' : 'Nota',
             detail: kiaFormatDate(n.createdAt),
-            editable: true,
-            deletable: true,
+            editable: !isMoney && !isTable && category !== 'papelera',
+            deletable: category !== 'papelera',
             fields: { text: n.text || '', amount: 0, subcategoryName: '', accountId: '', toAccountId: '', dateStr: '', timeStr: '' }
           });
         });
-        return { items, emptyMessage: 'No encontré ninguna nota con eso 🤔' };
+        return {
+          items,
+          emptyMessage: category === 'nota_dinero'
+            ? 'No tienes notas de dinero' + (queryOpts.moneyKind ? ' de ' + queryOpts.moneyKind : '') + ' 🤔'
+            : category === 'papelera' ? 'Tu papelera de notas está vacía 🤔'
+            : 'No encontré ninguna nota con eso 🤔'
+        };
+      }
+
+      if (category === 'recordatorio') {
+        const list = (scheduledNotifications || [])
+          .filter(n => !n.triggered)
+          .filter(n => kiaTextMatches(n.reason, searchText))
+          .sort((a, b) => new Date(a.date + 'T' + (a.time || '00:00')) - new Date(b.date + 'T' + (b.time || '00:00')))
+          .slice(0, 10);
+        const repeatLabel = { daily: ' · cada día', weekly: ' · cada semana', monthly: ' · cada mes', annually: ' · cada año' };
+        list.forEach(n => {
+          items.push({
+            id: n.id,
+            kind: 'notificacion',
+            icon: '🔔',
+            title: (n.reason || 'Recordatorio').slice(0, 90),
+            subtitle: 'Recordatorio' + (repeatLabel[n.repeat] || ''),
+            detail: kiaFormatDate(n.date) + (n.time ? ' · ' + n.time : ''),
+            editable: false,
+            deletable: true
+          });
+        });
+        return { items, emptyMessage: 'No tienes recordatorios pendientes 🤔' };
+      }
+
+      if (category === 'subcategoria') {
+        const subList = (customSubcategories && customSubcategories.length) ? customSubcategories : DEFAULT_SUBCATEGORIES;
+        const list = subList
+          .filter(s => !queryOpts.subcatType || s.type === queryOpts.subcatType)
+          .filter(s => kiaTextMatches(s.name, searchText))
+          .slice(0, 15);
+        list.forEach(s => {
+          items.push({
+            id: s.id,
+            kind: 'subcategoria',
+            icon: s.emoji || '🏷️',
+            title: s.name,
+            subtitle: 'Subcategoría de ' + (CATEGORIES[s.type] ? CATEGORIES[s.type].label.toLowerCase() : s.type),
+            detail: '',
+            editable: false,
+            deletable: false
+          });
+        });
+        return { items, emptyMessage: 'No encontré subcategorías con eso 🤔' };
       }
 
       if (category === 'tarea') {
         const list = tasks
-          .filter(tk => kiaTextMatches(tk.text, searchText))
+          .filter(tk => queryOpts.taskStatus === 'pending' ? !tk.completed
+            : queryOpts.taskStatus === 'completed' ? !!tk.completed : true)
+          .filter(tk => kiaTextMatches(tk.text + ' ' + ((tk.subitems || []).map(si => si.text).join(' ')), searchText))
           .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
           .slice(0, 5);
         list.forEach(tk => {
@@ -13500,7 +14466,7 @@
             kind: 'tarea',
             icon: tk.completed ? '✅' : '🔲',
             title: (tk.text || '').slice(0, 90),
-            subtitle: tk.completed ? 'Tarea completada' : 'Tarea pendiente',
+            subtitle: (tk.completed ? 'Tarea completada' : 'Tarea pendiente') + (tk.isList && tk.subitems ? ' · ' + tk.subitems.filter(si => si.completed).length + '/' + tk.subitems.length + ' en la lista' : ''),
             detail: kiaFormatDate(tk.createdAt),
             editable: true,
             deletable: true,
@@ -13521,7 +14487,7 @@
       if (category === 'evento') {
         const list = movements
           .filter(m => m.type === 'evento')
-          .filter(m => kiaDateInRange(m.date, dateFilter))
+          .filter(m => kiaDateInRange(m.date, queryOpts.upcoming ? 'upcoming' : dateFilter))
           .filter(m => kiaTextMatches(m.concept, searchText))
           .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0))
           .slice(0, searchText || dateFilter ? 15 : 30);
@@ -13543,7 +14509,10 @@
       }
 
       if (category === 'cuenta') {
-        const list = accounts.filter(a => kiaTextMatches(a.name, searchText)).slice(0, 6);
+        const list = accounts
+          .filter(a => !queryOpts.accountType || a.accountType === queryOpts.accountType)
+          .filter(a => kiaTextMatches(a.name, searchText))
+          .slice(0, 10);
         list.forEach(a => {
           let balance = parseFloat(a.initialBalance || 0);
           movements.forEach(m => {
@@ -13640,12 +14609,17 @@
           }
         });
       });
+      const biggest = filteredMovements.length
+        ? [...filteredMovements].sort((a, b) => (b.amount || 0) - (a.amount || 0))[0]
+        : null;
       return {
         items,
         emptyMessage: kiaMovementEmptyMessage(category, dateFilter, searchText),
         total,
         count,
         breakdown,
+        average: count ? total / count : 0,
+        biggest: biggest ? { concept: biggest.concept || 'Sin concepto', amount: biggest.amount || 0, date: biggest.date || '' } : null,
         dateFilterLabel: kiaDateFilterLabel(dateFilter)
       };
     }
@@ -13659,7 +14633,13 @@
     // createKia*. Estas funciones exponen justo lo necesario para poblar el formulario
     // y guardar con los valores que el usuario haya corregido ahí.
     window.kiaGetAccountsList = function () {
-      return (accounts || []).map(a => ({ id: a.id, name: a.name, emoji: a.emoji || '' }));
+      return (accounts || []).map(a => ({
+        id: a.id,
+        name: a.name,
+        emoji: a.emoji || '',
+        accountType: a.accountType || 'debito',
+        balance: getAccountBalance(a.id)
+      }));
     };
 
     window.kiaGetSubcategoriesForType = function (type) {
@@ -13674,29 +14654,53 @@
           await saveMascotNote(text);
           return '¡Guardado! Ya quedó tu notita 📝';
         case 'tarea':
-          await createKiaTask(text, fields.dateStr || null, fields.timeStr || null);
+          await createKiaTask(text, fields.dateStr || null, fields.timeStr || null, fields.repeat || 'once', fields.subitems || null);
           return '¡Listo! Ya quedó agendado 📌';
         case 'evento':
-          await createKiaTask(text, fields.dateStr || null, fields.timeStr || null);
+          await createKiaTask(text, fields.dateStr || null, fields.timeStr || null, fields.repeat || 'once', fields.subitems || null);
           return '¡Listo! Tu evento quedó agendado 📅';
         case 'gasto':
         case 'ingreso':
         case 'ahorro': {
           const acc = accounts.find(a => a.id === fields.accountId) || null;
-          const balanceSummary = await createKiaFinancialMovement(type, fields.amount || 0, text, fields.subcategoryName || 'General', acc);
+          const toAcc = fields.toAccountId ? (accounts.find(a => a.id === fields.toAccountId) || null) : null;
+          const balanceSummary = await createKiaFinancialMovement(type, fields.amount || 0, text, fields.subcategoryName || 'General', acc, fields.dateStr || null, toAcc);
           const baseMsg = '¡Anotado! ' + CATEGORIES[type].emoji + ' se guardó tu ' + CATEGORIES[type].label.toLowerCase();
           return balanceSummary ? baseMsg + '. ' + balanceSummary.text : baseMsg;
+        }
+        case 'transferencia': {
+          const accFrom = accounts.find(a => a.id === fields.accountId) || null;
+          const accTo = accounts.find(a => a.id === fields.toAccountId) || null;
+          if (!accFrom || !accTo) return 'Elige la cuenta de origen y la de destino para la transferencia 🤔';
+          if (accFrom.id === accTo.id) return 'La cuenta de origen y la de destino no pueden ser la misma 🤔';
+          const balanceSummary = await createKiaTransfer(fields.amount || 0, text, accFrom, accTo, fields.dateStr || null);
+          const baseMsg = '¡Listo! 🔀 Se registró tu transferencia de ' + accFrom.name + ' a ' + accTo.name;
+          return balanceSummary ? baseMsg + '. ' + balanceSummary.text : baseMsg;
+        }
+        case 'ajuste': {
+          const acc = accounts.find(a => a.id === fields.accountId) || null;
+          if (!acc) return 'Elige qué cuenta quieres ajustar 🤔';
+          const target = (typeof fields.amount === 'number' && isFinite(fields.amount)) ? fields.amount : null;
+          if (target === null) return 'Escribe cuánto ' + (acc.accountType === 'credito' ? 'debes' : 'tienes') + ' ahora 🤔';
+          const balanceSummary = await createKiaBalanceAdjust(acc, target, text, fields.dateStr || null);
+          if (!balanceSummary) return 'Esa cantidad ya es el saldo actual de ' + acc.name + ', no hubo nada que ajustar ⚖️';
+          return '⚖️ Saldo ajustado: ' + acc.name + ' quedó en ' + formatCurrency(target) + '. ' + balanceSummary.text;
+        }
+        case 'nota_dinero': {
+          const kind = fields.subcategoryName === 'ahorro' ? 'ahorro' : 'deuda';
+          await createKiaMoneyNote(text, kind, fields.amount || 0);
+          return '¡Listo! ' + (kind === 'ahorro' ? '🐷' : '💸') + ' Quedó tu nota de ' + kind + ' "' + text + '" en ' + formatCurrency(fields.amount || 0);
         }
         case 'pago_tc': {
           const accFrom = accounts.find(a => a.id === fields.accountId) || null;
           const accTo = accounts.find(a => a.id === fields.toAccountId) || null;
-          const balanceSummary = await createKiaPagoTC(fields.amount || 0, text, accFrom, accTo);
+          const balanceSummary = await createKiaPagoTC(fields.amount || 0, text, accFrom, accTo, fields.dateStr || null);
           const baseMsg = '¡Anotado! 💳 se guardó tu pago de tarjeta';
           return balanceSummary ? baseMsg + '. ' + balanceSummary.text : baseMsg;
         }
         case 'diecast': {
           const accDie = accounts.find(a => a.id === fields.accountId) || null;
-          const balanceSummary = await createKiaDiecast(fields.amount || 0, text, accDie);
+          const balanceSummary = await createKiaDiecast(fields.amount || 0, text, accDie, fields.dateStr || null);
           const baseMsg = '¡Agregado a tu colección DieCast! 🚗';
           return balanceSummary ? baseMsg + '. ' + balanceSummary.text : baseMsg;
         }
@@ -13731,6 +14735,8 @@
           await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'tasks', id));
         } else if (kind === 'boveda') {
           await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'vaultItems', id));
+        } else if (kind === 'notificacion') {
+          await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'notifications', id));
         } else {
           return false;
         }
@@ -13747,17 +14753,50 @@
       const text = (fields.text || '').trim();
       try {
         if (kind === 'nota') {
+          const note = stickyNotes.find(n => n.id === id);
+          if (note && (note.noteType === 'money' || note.noteType === 'table')) return false;
           await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'stickyNotes', id), { text: text });
         } else if (kind === 'tarea' || kind === 'evento') {
           await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'tasks', id), { text: text });
+          const task = tasks.find(tk => tk.id === id);
+          const linkedMovement = task && task.eventMovementId
+            ? movements.find(m => m.id === task.eventMovementId)
+            : movements.find(m => m.type === 'evento' && m.concept === text);
+          if (linkedMovement && fields.dateStr) {
+            await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'movements', linkedMovement.id), {
+              concept: text,
+              date: fields.dateStr
+            });
+            if (fields.timeStr) {
+              const notifData = {
+                date: fields.dateStr,
+                time: fields.timeStr,
+                reason: text,
+                repeat: fields.repeat || 'once',
+                triggered: false,
+                timestamp: new Date().toISOString()
+              };
+              if (linkedMovement.notificationId) {
+                await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'notifications', linkedMovement.notificationId), notifData);
+              } else {
+                const newNotifRef = await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'notifications'), notifData);
+                await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'movements', linkedMovement.id), {
+                  notificationId: newNotifRef.id
+                });
+              }
+            }
+          }
         } else if (['gasto', 'ingreso', 'ahorro', 'diecast'].includes(kind)) {
           const acc = accounts.find(a => a.id === fields.accountId) || null;
+          const toAcc = fields.toAccountId ? (accounts.find(a => a.id === fields.toAccountId) || null) : null;
           await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'movements', id), {
             amount: fields.amount || 0,
             concept: text,
             subcategory: fields.subcategoryName || 'General',
             accountId: acc ? acc.id : '',
-            account: acc ? acc.name : 'Efectivo'
+            account: acc ? acc.name : 'Efectivo',
+            ...(fields.dateStr ? { date: fields.dateStr } : {}),
+            ...(toAcc ? { toAccountId: toAcc.id, toAccount: toAcc.name } : {})
           });
         } else if (kind === 'pago_tc') {
           const accFrom = accounts.find(a => a.id === fields.accountId) || null;
@@ -13780,6 +14819,64 @@
       }
     };
 
+    // Quita del texto de una tarea/evento las frases de fecha, hora y
+    // repetición que ya se interpretaron aparte ("pagar la renta cada mes
+    // el día 1 a las 9" -> "Pagar la renta").
+    function cleanKiaScheduleText(text) {
+      let s = ' ' + (text || '') + ' ';
+      s = s.replace(/\b(cada dia|cada día|diariamente|todos los dias|todos los días|cada semana|semanalmente|todas las semanas|cada mes|mensualmente|todos los meses|cada ano|cada año|anualmente|todos los anos|todos los años)\b/gi, ' ');
+      s = s.replace(/\b(el|la|este|esta|pasado|pasada|proximo|próximo|proxima|próxima)?\s*(lunes|martes|miercoles|miércoles|jueves|viernes|sabado|sábado|domingo)\b/gi, ' ');
+      s = s.replace(/\b(hoy|ayer|antier|anteayer|mañana|manana|pasado mañana)\b/gi, ' ');
+      s = s.replace(/\bel\s+d[ií]a\s+\d{1,2}\b/gi, ' ');
+      s = s.replace(/\ba\s+la[s]?\s+\d{1,2}(:\d{2})?\s*(y\s+(media|cuarto))?\s*(am|pm|de la mañana|de la tarde|de la noche)?\b/gi, ' ');
+      s = s.replace(/\b(en|dentro de)\s+\d+\s+(minutos?|horas?|dias?|días?|semanas?)\b/gi, ' ');
+      s = s.replace(/\s{2,}/g, ' ').replace(/^[,\s]+|[,\s]+$/g, '').trim();
+      if (s) s = s.charAt(0).toUpperCase() + s.slice(1);
+      return s;
+    }
+
+    // Abre una sección de la app (respetando el menú de perilla si está activo),
+    // la despliega si estaba plegada y se desplaza hasta ella.
+    function kiaOpenSection(sectionId, contentId, chevronId, label) {
+      const dialIndexBySection = {
+        'resumen-mensual-section': 0, 'accounts-section': 1,
+        'diecasts-section': 2, 'historical-section': 3
+      };
+      return {
+        type: 'accion',
+        emoji: '🧭',
+        title: label,
+        detail: 'Abrir ' + label,
+        save: async () => {
+          if (typeof dialViewActive !== 'undefined' && dialViewActive && dialIndexBySection[sectionId] !== undefined) {
+            dialSelectIndex(dialIndexBySection[sectionId]);
+          }
+          const content = contentId ? document.getElementById(contentId) : null;
+          const chevron = chevronId ? document.getElementById(chevronId) : null;
+          if (content && content.classList.contains('hidden')) {
+            content.classList.remove('hidden');
+            if (chevron) chevron.classList.add('rotate-180');
+          }
+          const section = document.getElementById(sectionId);
+          if (section) {
+            if (section.classList.contains('widget-section-collapsed') && typeof window.toggleWidgetSection === 'function') {
+              window.toggleWidgetSection(sectionId);
+            }
+            setTimeout(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+          }
+          return 'Aquí tienes ' + label + ' 🧭';
+        }
+      };
+    }
+
+    function kiaSimpleQuery(title, emoji, items, speak, emptyMessage) {
+      return {
+        type: 'query', emoji, title, queryCategory: 'especial',
+        queryResults: items, queryEmptyMessage: emptyMessage || 'No encontré nada con eso 🤔',
+        speak: speak || ''
+      };
+    }
+
     window.mascotHandleVoiceCommand = function (rawText) {
       const text = (rawText || '').trim();
       if (!text) return null;
@@ -13790,6 +14887,399 @@
       // tocan otros signos como "," o "." porque sí pueden formar parte de un monto.
       const t = stripAccentsKia(text).toLowerCase().replace(/[¿?¡!]/g, '');
       const has = (arr) => arr.some(k => t.includes(k));
+
+      const amountAny = findFirstAmountKia(t);
+
+      // ---- Ayuda: qué sabe hacer Kia ----
+      if (has(['que puedes hacer', 'que sabes hacer', 'ayuda', 'como te uso', 'que te puedo pedir', 'tus funciones', 'para que sirves'])) {
+        const items = [
+          { icon: '⚖️', title: 'Ajustar saldos', subtitle: '"Ajusta mi tarjeta: ahora debo 3,200 porque pagué"', detail: '' },
+          { icon: '📉', title: 'Movimientos', subtitle: '"Ayer gasté doscientos en tacos con efectivo"', detail: '' },
+          { icon: '🔀', title: 'Transferencias', subtitle: '"Pasa 500 de efectivo a Nu"', detail: '' },
+          { icon: '💸', title: 'Notas de dinero', subtitle: '"Crea una nota de deuda del coche por 5,000" · "Abónale 500 a la nota del coche"', detail: '' },
+          { icon: '✅', title: 'Tareas y recordatorios', subtitle: '"Recuérdame pagar la renta cada mes el día 1" · "Marca como hecha la tarea del súper"', detail: '' },
+          { icon: '📅', title: 'Eventos', subtitle: '"Agenda una junta el viernes a las 3 y media"', detail: '' },
+          { icon: '🚗', title: 'DieCasts', subtitle: '"Compré un diecast Mustang por 350"', detail: '' },
+          { icon: '🔎', title: 'Consultas y totales', subtitle: '"¿Cuánto gasté el mes pasado en comida?" · "¿Cuándo corta mi tarjeta?"', detail: '' },
+          { icon: '🧭', title: 'Toda la app', subtitle: '"Abre mis cuentas" · "Pon modo oscuro" · "Exporta el PDF" · "Abre la calculadora"', detail: '' },
+          { icon: '🌤️', title: 'Clima y Bóveda', subtitle: '"¿Va a llover?" · "Guarda esto en la bóveda: ..."', detail: '' }
+        ];
+        return kiaSimpleQuery('Lo que puedo hacer', '🐶', items,
+          'Puedo ajustar saldos, registrar gastos, ingresos, ahorros y transferencias, crear notas, tareas, eventos y recordatorios, consultar totales y fechas de tus tarjetas, y moverme por toda la app. Revisa los ejemplos de la lista.');
+      }
+
+      // ---- Estado de conexión (modo offline) ----
+      if (has(['estoy en linea', 'hay internet', 'tengo internet', 'estoy sin conexion', 'sin conexion', 'modo offline', 'se guardo en la nube', 'ya se subio'])) {
+        const indicator = document.getElementById('connection-indicator-text');
+        const indicatorText = indicator ? indicator.textContent.trim() : '';
+        const online = navigator.onLine;
+        const speak = online
+          ? ('Sí, estás en línea' + (indicatorText ? ' y el indicador dice: ' + indicatorText : '') + '. Tus cambios se guardan en la nube.')
+          : 'No tienes conexión ahorita, pero no te preocupes: todo lo que registres se queda guardado en este dispositivo y sube solo en cuanto vuelva el internet.';
+        return kiaSimpleQuery('Conexión', online ? '🟢' : '🔴',
+          [{ icon: online ? '🟢' : '🔴', title: indicatorText || (online ? 'En línea' : 'Sin conexión'), subtitle: 'Indicador de la app', detail: '' }],
+          speak);
+      }
+
+      // ---- Calculadora por voz ----
+      const calcMatch = t.match(/\b(?:cuanto es|calcula(?:me)?|suma(?:me)?|resta(?:me)?|multiplica(?:me)?|divide(?:me)?)\b/);
+      if (calcMatch && !has(['gasto', 'gaste', 'ingreso', 'ahorro', 'deuda', 'saldo', 'cuenta', 'tarjeta', 'nota', 'tarea'])) {
+        const percentMatch = t.match(/(\d+(?:[.,]\d+)?)\s*(?:%|por ciento)\s+de\s+(\d[\d.,]*)/);
+        let calcResult = null, calcLabel = '';
+        if (percentMatch) {
+          const pct = parseFloat(percentMatch[1].replace(',', '.'));
+          const base = parseFloat(percentMatch[2].replace(/,/g, ''));
+          calcResult = Math.round(base * pct) / 100;
+          calcLabel = pct + '% de ' + formatCurrency(base);
+        } else {
+          const nums = findKiaAmounts(t).sort((a, b) => a.start - b.start).map(c => c.value);
+          if (nums.length >= 2) {
+            const [a, b] = nums;
+            if (/\b(suma|mas|\+)\b/.test(t) || t.includes('+')) { calcResult = a + b; calcLabel = a + ' + ' + b; }
+            else if (/\b(resta|menos)\b/.test(t) || t.includes('-')) { calcResult = a - b; calcLabel = a + ' − ' + b; }
+            else if (/\b(multiplica|por|x)\b/.test(t) || t.includes('*')) { calcResult = a * b; calcLabel = a + ' × ' + b; }
+            else if (/\b(divide|entre)\b/.test(t) || t.includes('/')) { calcResult = b !== 0 ? a / b : null; calcLabel = a + ' ÷ ' + b; }
+          }
+        }
+        if (calcResult !== null && isFinite(calcResult)) {
+          const rounded = Math.round(calcResult * 100) / 100;
+          return kiaSimpleQuery('Calculadora', '🧮',
+            [{ icon: '🧮', title: calcLabel + ' = ' + formatCurrency(rounded), subtitle: 'Resultado', detail: '' }],
+            'El resultado es ' + formatCurrency(rounded) + '.');
+        }
+      }
+
+      // ---- AJUSTE DE SALDO: "ajusta mi tarjeta, ahora debo 3,200 porque pagué",
+      // "pon el saldo de Nu en 1,500, retiré efectivo", "mi deuda ahora es..." ----
+      const adjustTarget = findKiaAmountAfter(t, [
+        /\b(?:ahora\s+)?(?:debo|tengo|queda|quedo)\s+(?:en\s+)?/,
+        /\b(?:saldo|deuda)\b[^0-9]{0,30}?\b(?:es|en|a|de)\s+/,
+        /\b(?:ajusta|ajustar|ajuste|pon|ponla|ponlo|deja|dejalo|dejala|corrige|actualiza|cambia)\b[^0-9]{0,45}?\b(?:a|en)\s+/
+      ]);
+      const isBalanceAdjust = adjustTarget !== null && (
+        /\bajust/.test(t) ||
+        /\b(corrige|actualiza|cambia|pon|deja)\b.*\b(saldo|deuda)\b/.test(t) ||
+        /\bahora (debo|tengo)\b/.test(t) ||
+        /\bmi (deuda|saldo)\b.*\b(es|quedo|queda)\b/.test(t) ||
+        /\bsaldo real\b/.test(t) ||
+        /\bdebo ahora\b/.test(t)
+      );
+      if (isBalanceAdjust) {
+        const account = findKiaAccount(t, { preferCredit: /\b(debo|deuda|tarjeta|tdc|credito)\b/.test(t) });
+        const currentBalance = account ? getAccountBalance(account.id) : 0;
+        const movement = account ? balanceAdjustMovement(account, currentBalance, adjustTarget) : null;
+        let concept = '';
+        const becauseMatch = text.match(/\b(?:porque|ya que|por)\s+(.+)$/i);
+        const movementMatch = text.match(/\bmovimiento\s*:\s*(.+)$/i);
+        if (movementMatch) concept = movementMatch[1].trim();
+        else if (becauseMatch && !/^\d/.test(becauseMatch[1].trim())) concept = becauseMatch[1].trim();
+        else {
+          const firstClause = text.split(/[,;]/)[0].replace(/\s+y\s+ahora\s+(debo|tengo).*$/i, '').trim();
+          if (/^(pagu[eé]|compr[eé]|retir[eé]|deposit[eé]|me\s+(cobraron|depositaron|pagaron|dieron)|cobr[eé]|recib[ií]|ahorr[eé]|gast[eé]|me\s+cobraron)/i.test(firstClause)) {
+            concept = firstClause;
+          }
+        }
+        concept = concept.replace(/[.]+$/, '').trim();
+        const { dateStr } = findKiaDateTime(t, { past: true });
+        return {
+          type: 'ajuste',
+          emoji: '⚖️',
+          title: 'Ajustar saldo' + (account ? ' · ' + account.name : ''),
+          detail: account
+            ? (account.accountType === 'credito' ? 'Deuda' : 'Saldo') + ' de ' + formatCurrency(currentBalance) + ' → ' + formatCurrency(adjustTarget) +
+              (movement ? ' · se registra ' + (movement.type === 'gasto' ? 'un gasto' : 'un ingreso') + ' de ' + formatCurrency(movement.amount) : ' · ya coincide')
+            : formatCurrency(adjustTarget),
+          lowConfidence: !concept,
+          speak: !concept ? 'Entendí el ajuste de saldo. Especifica qué movimiento hiciste para que quede en el historial.' : null,
+          fields: {
+            text: concept || 'Ajuste de saldo',
+            amount: adjustTarget,
+            subcategoryName: 'Ajuste de saldo',
+            accountId: account ? account.id : '',
+            toAccountId: '',
+            dateStr: dateStr || todayLocalStr(),
+            timeStr: ''
+          }
+        };
+      }
+
+      // ---- NOTAS DE DINERO: crear y aplicar abonos/sumas ----
+      const moneyNoteApplyVerbEarly = /\b(abona|abonale|abonarle|paga|pagale|suma|sumale|agrega|agregale|resta|restale|baja|bajale|sube|subele|saca|quita|quitale)\b/.test(t);
+      const moneyNoteCreate = !moneyNoteApplyVerbEarly && (
+        t.match(/\b(?:crea|crear|agrega|agregar|anota|apunta|haz|nueva)\b.*\bnota\b.*\b(deuda|ahorro)\b/) ||
+        t.match(/^nota\s+de\s+(deuda|ahorro)\b/) ||
+        t.match(/\b(?:crea|agrega|anota|apunta)\s+(?:una\s+)?(deuda|ahorro)\b.*\bnota/));
+      if (moneyNoteCreate && amountAny !== null) {
+        const kind = moneyNoteCreate[1] === 'ahorro' ? 'ahorro' : 'deuda';
+        let title = '';
+        const titleMatch = text.match(new RegExp('\\b(?:deuda|ahorro)\\s+(?:de|del|para)\\s+(.+?)(?:\\s+(?:por|de)\\s+\\$?[\\d.,]+|\\s+por\\s+|\\s+con\\s+|$)', 'i'));
+        if (titleMatch) title = titleMatch[1].replace(/\b(nota|adhesiva)\b/gi, '').trim();
+        if (!title) title = kind === 'ahorro' ? 'Ahorro' : 'Deuda';
+        title = title.charAt(0).toUpperCase() + title.slice(1);
+        return {
+          type: 'nota_dinero',
+          emoji: kind === 'ahorro' ? '🐷' : '💸',
+          title: 'Nota de ' + kind,
+          detail: title + ' — ' + formatCurrency(amountAny),
+          fields: { text: title, amount: amountAny, subcategoryName: kind, accountId: '', toAccountId: '', dateStr: '', timeStr: '' }
+        };
+      }
+
+      const moneyNoteApplyVerb = t.match(/\b(abona|abonale|abonarle|paga|pagale|suma|sumale|agrega|agregale|resta|restale|baja|bajale|sube|subele|saca|quita|quitale)\b/);
+      if (moneyNoteApplyVerb && amountAny !== null && /\b(nota|deuda|ahorro)\b/.test(t) && !/\btarjeta\b/.test(t)) {
+        const verb = moneyNoteApplyVerb[1];
+        const kindHint = /\bahorro\b/.test(t) ? 'ahorro' : (/\bdeuda\b/.test(t) ? 'deuda' : null);
+        const moneyNotes = stickyNotes.filter(n => n.noteType === 'money' && !n.deletedAt && (!kindHint || n.moneyKind === kindHint));
+        let note = null, bestScore = 0;
+        moneyNotes.forEach(n => {
+          const titleTokens = kiaNormalize(n.title || '').split(/\s+/).filter(w => w.length >= 3);
+          let score = titleTokens.filter(w => kiaHasPhrase(t, w)).length * 10;
+          if (moneyNotes.length === 1) score += 5;
+          if (score > bestScore) { bestScore = score; note = n; }
+        });
+        if (note && bestScore > 0) {
+          const kind = note.moneyKind === 'ahorro' ? 'ahorro' : 'deuda';
+          const increasesTotal = ['suma', 'sumale', 'agrega', 'agregale', 'sube', 'subele'].includes(verb);
+          const decreasesTotal = ['resta', 'restale', 'baja', 'bajale', 'saca', 'quita', 'quitale'].includes(verb);
+          let delta;
+          if (increasesTotal) delta = amountAny;
+          else if (decreasesTotal) delta = -amountAny;
+          else delta = kind === 'deuda' ? -amountAny : amountAny; // abonar/pagar
+          const currentTotal = typeof note.moneyTotal === 'number' ? note.moneyTotal : 0;
+          const newTotal = Math.max(0, Math.round((currentTotal + delta) * 100) / 100);
+          return {
+            type: 'accion',
+            emoji: kind === 'ahorro' ? '🐷' : '💸',
+            title: 'Nota de ' + kind + ' · ' + (note.title || ''),
+            detail: formatCurrency(currentTotal) + ' → ' + formatCurrency(newTotal),
+            save: async () => {
+              const finalTotal = await applyKiaMoneyNoteDelta(note, delta);
+              return 'Listo, tu nota de ' + kind + ' "' + (note.title || '') + '" quedó en ' + formatCurrency(finalTotal) + (kind === 'deuda' && finalTotal === 0 ? '. ¡Deuda pagada! 🎉' : '');
+            }
+          };
+        }
+        const queryResult = runKiaQuery('nota_dinero', '', null, { moneyKind: kindHint });
+        return {
+          type: 'query', emoji: '💸', title: 'Notas de dinero', queryCategory: 'nota_dinero',
+          queryResults: queryResult.items, queryEmptyMessage: queryResult.emptyMessage,
+          speak: queryResult.items.length ? '¿A cuál nota le aplico ' + formatCurrency(amountAny) + '? Dime su nombre.' : queryResult.emptyMessage
+        };
+      }
+
+      // ---- TRANSFERENCIA entre cuentas propias ----
+      const isTransfer = amountAny !== null &&
+        /\b(transfiere|transferi|transferir|transferencia|pasa|pasame|pase|mueve|movi|mover)\b/.test(t) &&
+        !/\b(nota|tarea|evento)\b/.test(t);
+      if (isTransfer) {
+        const pair = findKiaAccountPair(t, {});
+        if (pair.from && pair.to && pair.from.id !== pair.to.id) {
+          const concept = cleanKiaFinancialConcept(text, 'ahorro', pair.from, pair.to, 'Transferencia');
+          const { dateStr } = findKiaDateTime(t, { past: true });
+          return {
+            type: 'transferencia',
+            emoji: '🔀',
+            title: 'Transferencia',
+            detail: formatCurrency(amountAny) + ' · ' + pair.from.name + ' → ' + pair.to.name,
+            fields: {
+              text: concept === 'Transferencia' ? 'Transferencia a ' + pair.to.name : concept,
+              amount: amountAny, subcategoryName: 'Transferencia',
+              accountId: pair.from.id, toAccountId: pair.to.id,
+              dateStr: dateStr || todayLocalStr(), timeStr: ''
+            }
+          };
+        }
+      }
+
+      // ---- Completar / reabrir una tarea por voz ----
+      const taskDoneMatch = t.match(/\b(marca|completa|termina|finaliza|ya termine|ya hice|ya acabe|ya complete)\b/);
+      const taskReopenMatch = t.match(/\b(reabre|desmarca|vuelve a poner pendiente|pon pendiente)\b/);
+      if ((taskDoneMatch || taskReopenMatch) && /\b(tarea|pendiente)\b/.test(t) || /^(ya termine|ya hice|ya acabe)\b/.test(t)) {
+        const wantCompleted = !taskReopenMatch;
+        const searchText = t
+          .replace(/\b(marca|completa|termina|finaliza|ya|termine|hice|acabe|complete|reabre|desmarca|vuelve|a|poner|pon|pendiente|como|hecha|hecho|completada|terminada|la|el|tarea|de|del)\b/g, ' ')
+          .replace(/\s{2,}/g, ' ').trim();
+        const candidates = tasks.filter(tk => tk.completed !== wantCompleted && kiaTextMatches(tk.text, searchText));
+        if (candidates.length === 1) {
+          const task = candidates[0];
+          return {
+            type: 'accion',
+            emoji: wantCompleted ? '✅' : '🔲',
+            title: wantCompleted ? 'Completar tarea' : 'Reabrir tarea',
+            detail: task.text,
+            save: async () => {
+              await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'tasks', task.id), { completed: wantCompleted });
+              return wantCompleted ? '¡Listo! Tarea completada ✅' : 'Tarea reabierta, quedó pendiente 🔲';
+            }
+          };
+        }
+        const queryResult = runKiaQuery('tarea', searchText, null, { taskStatus: wantCompleted ? 'pending' : 'completed' });
+        return {
+          type: 'query', emoji: '✅', title: 'Tareas', queryCategory: 'tarea',
+          queryResults: queryResult.items, queryEmptyMessage: queryResult.emptyMessage,
+          speak: queryResult.items.length ? 'Encontré estas tareas, dime cuál o tócala en la lista.' : queryResult.emptyMessage
+        };
+      }
+
+      // ---- Crear cuenta o subcategoría por voz ----
+      const createAccountMatch = t.match(/\b(?:crea|crear|agrega|agregar|nueva|nuevo)\b.*\b(cuenta|tarjeta|cartera)\b\s*(?:de\s+credito\s*)?(?:llamada\s+|de\s+)?([a-z0-9 ]+)?/);
+      if (createAccountMatch && !/\bnota\b/.test(t)) {
+        const isCredit = /\b(tarjeta|credito|tdc)\b/.test(t);
+        let name = (createAccountMatch[2] || '').replace(/\b(con|saldo|deuda|inicial|corte|pago|dia|de|credito)\b.*$/, '').trim();
+        if (name) {
+          name = name.split(/\s+/).slice(0, 3)
+            .map(w => ['de', 'la', 'el', 'del'].includes(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))
+            .join(' ');
+          const cutoffMatch = t.match(/\bcorte\s+(?:el\s+)?(?:dia\s+)?(\d{1,2})\b/);
+          const dueMatch = t.match(/\b(?:pago|limite)\s+(?:el\s+)?(?:dia\s+)?(\d{1,2})\b/);
+          return {
+            type: 'accion',
+            emoji: isCredit ? '💳' : '🏦',
+            title: 'Nueva ' + (isCredit ? 'tarjeta de crédito' : 'cuenta'),
+            detail: name + (amountAny !== null ? ' · ' + (isCredit ? 'deuda inicial ' : 'saldo inicial ') + formatCurrency(amountAny) : ''),
+            save: async () => {
+              await createKiaAccount(name, isCredit ? 'credito' : 'debito', amountAny || 0,
+                cutoffMatch ? parseInt(cutoffMatch[1], 10) : null,
+                dueMatch ? parseInt(dueMatch[1], 10) : null);
+              return '¡Listo! Ya quedó tu ' + (isCredit ? 'tarjeta' : 'cuenta') + ' ' + name + (isCredit ? ' 💳' : ' 🏦');
+            }
+          };
+        }
+      }
+      const createSubcatMatch = text.match(/\b(?:crea|crear|agrega|agregar|nueva)\b.*\bsubcategor[ií]a\b\s*(?:de\s+(gasto|ingreso|ahorro)\s*)?(?:llamada\s+)?(.+)$/i);
+      if (createSubcatMatch) {
+        const subType = (createSubcatMatch[1] || 'gasto').toLowerCase();
+        const subName = createSubcatMatch[2].replace(/\bpara\s+(gastos|ingresos|ahorros)\b/i, '').trim();
+        if (subName) {
+          return {
+            type: 'accion',
+            emoji: '🏷️',
+            title: 'Nueva subcategoría',
+            detail: subName + ' · para ' + subType + 's',
+            save: async () => {
+              await createKiaSubcategory(subName, subType);
+              return '¡Listo! Ya quedó la subcategoría ' + subName + ' 🏷️';
+            }
+          };
+        }
+      }
+
+      // ---- Acciones de la app: secciones, tema, exportar, ajustes ----
+      const isOpenVerb = /\b(abre|abreme|abrir|ve a|vete a|llevame|ir a|entra a|muestra la seccion|ensename la seccion)\b/.test(t);
+      if (isOpenVerb || /\b(modo oscuro|modo claro|tema oscuro|tema claro|tema automatico|exporta|descarga el|imprime)\b/.test(t)) {
+        if (/\bcalculadora\b/.test(t)) {
+          return { type: 'accion', emoji: '🧮', title: 'Calculadora', detail: 'Abrir la calculadora ampliada',
+            save: async () => { window.openCalcWidgetModal(); return 'Aquí tienes la calculadora 🧮'; } };
+        }
+        if (/\b(boveda)\b/.test(t) && !/\b(guarda|anota|apunta)\b/.test(t)) {
+          return { type: 'boveda', emoji: '🔐', title: 'Bóveda Privada', detail: 'Abrir la bóveda (te pediré tu patrón)',
+            save: async () => { window.openVaultPinModal(); return 'Aquí tienes, dibuja tu patrón 🔐'; } };
+        }
+        if (/\b(gestionar cuentas|administrar cuentas|editar cuentas|gestor de cuentas)\b/.test(t)) {
+          return { type: 'accion', emoji: '⚙️', title: 'Gestionar cuentas', detail: 'Abrir el gestor de cuentas',
+            save: async () => { window.openAccountManager(); return 'Aquí puedes gestionar tus cuentas ⚙️'; } };
+        }
+        if (/\bsubcategorias\b/.test(t)) {
+          return { type: 'accion', emoji: '🏷️', title: 'Subcategorías', detail: 'Abrir el gestor de subcategorías',
+            save: async () => { window.openSubcategoryManager(); return 'Aquí están tus subcategorías 🏷️'; } };
+        }
+        if (/\b(notificaciones|recordatorios)\b/.test(t) && /\b(ajustes|configuracion|configura)\b/.test(t)) {
+          return { type: 'accion', emoji: '🔔', title: 'Notificaciones', detail: 'Abrir ajustes de notificaciones',
+            save: async () => { window.openNotificationSettingsModal(); return 'Aquí ajustas tus notificaciones 🔔'; } };
+        }
+        if (/\b(perfil|ajustes|configuracion)\b/.test(t)) {
+          return { type: 'accion', emoji: '👤', title: 'Ajustes de perfil', detail: 'Abrir ajustes de perfil',
+            save: async () => { window.openProfileSettingsModal(); return 'Aquí están tus ajustes 👤'; } };
+        }
+        if (/\b(papelera)\b/.test(t)) {
+          return { type: 'accion', emoji: '🗑️', title: 'Papelera de notas', detail: 'Abrir la papelera de notas',
+            save: async () => { window.openNotesTrashModal(); return 'Aquí está tu papelera de notas 🗑️'; } };
+        }
+        const sectionTargets = [
+          { keys: ['mis cuentas', 'cuentas y carteras', 'cuentas', 'carteras'], id: 'accounts-section', content: 'accounts-content', chevron: 'accounts-chevron', label: 'Mis Cuentas y Carteras' },
+          { keys: ['resumen mensual', 'resumen', 'grafica'], id: 'resumen-mensual-section', content: null, chevron: null, label: 'Resumen Mensual' },
+          { keys: ['diecast', 'diecasts', 'coleccion'], id: 'diecasts-section', content: 'diecasts-content', chevron: 'diecasts-chevron', label: 'Historial de DieCasts' },
+          { keys: ['historial', 'historicos', 'consultas'], id: 'historical-section', content: 'history-content', chevron: 'history-chevron', label: 'Consultas y Totales Históricos' },
+          { keys: ['notas adhesivas', 'notas', 'notitas'], id: 'sticky-notes-section', content: null, chevron: null, label: 'Notas Adhesivas' },
+          { keys: ['tareas', 'pendientes'], id: 'tasks-section', content: null, chevron: null, label: 'Tareas' },
+          { keys: ['calendario'], id: 'calendar-grid', content: null, chevron: null, label: 'Calendario' }
+        ];
+        for (const target of sectionTargets) {
+          if (target.keys.some(k => kiaHasPhrase(t, k))) {
+            return kiaOpenSection(target.id, target.content, target.chevron, target.label);
+          }
+        }
+        const themeMatch = t.match(/\b(?:modo|tema)\s+(oscuro|claro|automatico)\b/);
+        if (themeMatch) {
+          const mode = themeMatch[1] === 'claro' ? 'light' : themeMatch[1] === 'automatico' ? 'auto' : 'dark';
+          const modeLabel = themeMatch[1] === 'claro' ? 'claro' : themeMatch[1] === 'automatico' ? 'automático' : 'oscuro';
+          return { type: 'accion', emoji: mode === 'light' ? '☀️' : mode === 'auto' ? '🌗' : '🌙',
+            title: 'Tema ' + modeLabel, detail: 'Cambiar la app a modo ' + modeLabel,
+            save: async () => { applyThemeMode(mode); saveThemeMode(mode); return 'Listo, modo ' + modeLabel + ' activado ' + (mode === 'light' ? '☀️' : mode === 'auto' ? '🌗' : '🌙'); } };
+        }
+        if (/\b(exporta|descarga)\b/.test(t) && /\b(pdf|excel)\b/.test(t)) {
+          const isPdf = /\bpdf\b/.test(t);
+          const exportMonthIdx = findKiaMonthIndex(t);
+          return { type: 'accion', emoji: isPdf ? '📄' : '📊',
+            title: 'Exportar ' + (isPdf ? 'PDF' : 'Excel'),
+            detail: 'Descargar el resumen ' + (exportMonthIdx !== null ? 'de ' + kiaMonthLabel(exportMonthIdx) : 'del mes en pantalla'),
+            save: async () => {
+              if (exportMonthIdx !== null) {
+                const yearMatch = t.match(/\b(20\d{2})\b/);
+                currentDate = new Date(yearMatch ? parseInt(yearMatch[1], 10) : currentDate.getFullYear(), exportMonthIdx, 1);
+                renderApp();
+              }
+              const btn = document.getElementById(isPdf ? 'btn-export-pdf' : 'btn-export-excel');
+              if (btn) btn.click();
+              return 'Descargando tu resumen en ' + (isPdf ? 'PDF 📄' : 'Excel 📊');
+            } };
+        }
+        if (/\bimprime\b/.test(t)) {
+          return { type: 'accion', emoji: '🖨️', title: 'Imprimir', detail: 'Imprimir la pantalla',
+            save: async () => { window.print(); return 'Abriendo la impresión 🖨️'; } };
+        }
+      }
+
+      // ---- Consultas especiales: fechas de tarjeta, deuda total, resumen del mes ----
+      if (/\b(cuando corta|fecha de corte|dia de corte|cuando pago|fecha limite|limite de pago|dia de pago|cuando vence)\b/.test(t)) {
+        const creditAccounts = accounts.filter(a => a.accountType === 'credito' && (a.cutoffDay || a.paymentDueDay));
+        const items = creditAccounts.map(a => {
+          const parts = [];
+          if (a.cutoffDay) parts.push('corta el día ' + a.cutoffDay + ' (' + kiaFormatDate(localDateStr(computeNextCreditDueDate(parseInt(a.cutoffDay, 10)))) + ')');
+          if (a.paymentDueDay) parts.push('pago límite el día ' + a.paymentDueDay + ' (' + kiaFormatDate(localDateStr(computeNextCreditDueDate(parseInt(a.paymentDueDay, 10)))) + ')');
+          return { icon: a.emoji || '💳', title: a.name, subtitle: 'Deuda: ' + formatCurrency(Math.abs(getAccountBalance(a.id))), detail: parts.join(' · ') };
+        });
+        const speak = items.length
+          ? items.map(it => it.title + ': ' + it.detail + ', y debes ' + it.subtitle.replace('Deuda: ', '')).join('. ') + '.'
+          : 'No tienes tarjetas de crédito con fecha de corte o de pago registrada.';
+        return kiaSimpleQuery('Fechas de tus tarjetas', '💳', items, speak, 'No tienes tarjetas con fechas registradas 🤔');
+      }
+      if (/\b(cuanto debo en total|deuda total|total de deuda|cuanto debo de tarjetas|cuanto debo entre)\b/.test(t)) {
+        const { debts, totalDebt } = kiaComputeNetWorth();
+        const items = debts.map(d => ({ icon: d.emoji, title: d.name, subtitle: 'Tarjeta de crédito', detail: formatCurrency(Math.abs(d.balance)) }));
+        return kiaSimpleQuery('Deuda total', '💳', items,
+          debts.length ? 'En total debes ' + formatCurrency(totalDebt) + ' entre ' + debts.length + (debts.length === 1 ? ' tarjeta.' : ' tarjetas.') : 'No tienes deuda en tarjetas 🎉',
+          'No tienes deuda en tarjetas 🎉');
+      }
+      if (/\b(resumen del mes|como voy este mes|como ando este mes|balance del mes|cuanto me sobra|cuanto me queda este mes)\b/.test(t)) {
+        const now = new Date();
+        const monthMovements = movements.filter(m => {
+          const d = new Date(m.date + 'T00:00:00');
+          return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+        });
+        const sumType = (type) => monthMovements.filter(m => m.type === type).reduce((acc, m) => acc + (m.amount || 0), 0);
+        const ingresos = sumType('ingreso'), gastos = sumType('gasto'), ahorros = sumType('ahorro'), diecasts = sumType('diecast');
+        const neto = ingresos - gastos - diecasts;
+        const items = [
+          { icon: '📈', title: 'Ingresos', subtitle: kiaMonthLabel(now.getMonth()), detail: formatCurrency(ingresos) },
+          { icon: '📉', title: 'Gastos', subtitle: kiaMonthLabel(now.getMonth()), detail: formatCurrency(gastos) },
+          { icon: '💰', title: 'Ahorros', subtitle: kiaMonthLabel(now.getMonth()), detail: formatCurrency(ahorros) },
+          { icon: '🚗', title: 'DieCasts', subtitle: kiaMonthLabel(now.getMonth()), detail: formatCurrency(diecasts) },
+          { icon: '⚖️', title: 'Balance del mes', subtitle: 'Ingresos − gastos − diecasts', detail: formatCurrency(neto) }
+        ];
+        return kiaSimpleQuery('Resumen de ' + kiaMonthLabel(now.getMonth()), '📊', items,
+          'Este mes llevas ' + formatCurrency(ingresos) + ' de ingresos, ' + formatCurrency(gastos) + ' de gastos y ' +
+          formatCurrency(ahorros) + ' de ahorros. Tu balance va en ' + formatCurrency(neto) + '.');
+      }
 
       // ---- Clima: consultas directas como "¿qué clima hace?", "¿va a llover?"
       // o "dime la temperatura" se atienden antes de las consultas financieras.
@@ -13819,7 +15309,7 @@
       const isPrevMonthNav = has(['mes anterior', 'anterior mes', 'mes pasado', 'mes previo', 'atrasa el mes', 'retrocede el mes', 'regresa un mes', 'un mes atras', 'retrocede un mes']);
       const isTodayNav = has(['ve a hoy', 'llevame a hoy', 'llevame al dia de hoy', 'regresa a hoy', 'regresame a hoy', 'vuelve a hoy', 'ir a hoy', 'calendario de hoy', 'hoy en el calendario', 'muestrame hoy en el calendario']);
       const explicitNavVerb = has(['ve a', 'vete a', 'llevame a', 'llevame al', 'ir a', 'ir al', 'cambia a', 'cambiame a', 'cambia el calendario', 'navega a', 'navegame a', 'muestrame el calendario', 'muestra el calendario', 'ensename el calendario', 'abre el calendario en', 'abre el calendario de', 'pon el calendario en', 'pon el calendario de']);
-      const isCalendarNav = !has(['evento', 'eventos', 'cita', 'citas', 'tarea', 'tareas', 'recordatorio', 'nota', 'notas', 'gasto', 'ingreso', 'ahorro', 'diecast', 'reunion', 'junta']) &&
+      const isCalendarNav = !has(['evento', 'eventos', 'cita', 'citas', 'tarea', 'tareas', 'recordatorio', 'nota', 'notas', 'gasto', 'gaste', 'ingreso', 'ahorro', 'diecast', 'reunion', 'junta', 'cuanto', 'cuanta', 'muestrame', 'busca', 'dime', 'debo']) &&
         (isNextMonthNav || isPrevMonthNav || isTodayNav || (explicitNavVerb && (navMonthIdx !== null || isTodayNav)) || (has(['calendario']) && navMonthIdx !== null));
 
       if (isCalendarNav) {
@@ -13910,28 +15400,66 @@
         'mis ultimos movimientos', 'ultimo movimiento', 'ultimo gasto', 'ultimos gastos',
         'ultimo ingreso', 'ultimos ingresos', 'ultimos ahorros', 'mis cuentas', 'mis saldos',
         'como voy', 'como van mis', 'que hice hoy', 'que hice ayer', 'que movimientos hice',
+        'que tareas tengo', 'tareas pendientes', 'que tengo pendiente', 'que sigue', 'proximos eventos',
+        'que eventos tengo', 'notas de dinero', 'notas de deuda', 'notas de ahorro', 'mis deudas en notas',
+        'recordatorios pendientes', 'que recordatorios tengo', 'subcategorias', 'papelera',
+        'cuantas piezas', 'cuantos diecast', 'en que gasto mas', 'promedio de gasto', 'gasto promedio',
         'elimina', 'eliminame', 'borra', 'borrame', 'quita', 'quitame',
         'modifica', 'modificame', 'cambia', 'cambiame', 'actualiza', 'actualizame',
         'corrige', 'corrigeme', 'edita', 'editame'
       ]) || /\bmuestr[a-z]*\b/.test(t) || /\bensen[a-z]*\b/.test(t);
       if (isQuery) {
         let queryCategory = 'movimiento';
+        const queryOpts = {};
         if (has(['boveda'])) queryCategory = 'boveda';
+        else if (has(['papelera'])) queryCategory = 'papelera';
+        else if (has(['notas de dinero', 'nota de dinero', 'notas de deuda', 'nota de deuda', 'notas de ahorro', 'nota de ahorro', 'deudas en notas', 'ahorros en notas'])) {
+          queryCategory = 'nota_dinero';
+          if (has(['deuda', 'deudas'])) queryOpts.moneyKind = 'deuda';
+          if (has(['ahorro', 'ahorros'])) queryOpts.moneyKind = 'ahorro';
+        }
+        else if (has(['subcategorias', 'subcategoria', 'categorias de gasto', 'categorias de ingreso'])) {
+          queryCategory = 'subcategoria';
+          if (has(['ingreso', 'ingresos'])) queryOpts.subcatType = 'ingreso';
+          else if (has(['ahorro', 'ahorros'])) queryOpts.subcatType = 'ahorro';
+          else if (has(['gasto', 'gastos'])) queryOpts.subcatType = 'gasto';
+        }
+        else if (has(['recordatorios pendientes', 'que recordatorios', 'mis recordatorios', 'alertas pendientes'])) queryCategory = 'recordatorio';
         else if (has(['diecast', 'die cast', 'dai cast', 'daicast', 'casting', 'coleccion'])) queryCategory = 'diecast';
         else if (has(['nota', 'notas'])) queryCategory = 'nota';
-        else if (has(['tarea', 'tareas', 'recordatorio', 'recordatorios', 'pendiente', 'pendientes'])) queryCategory = 'tarea';
-        else if (has(['evento', 'eventos', 'cita', 'citas'])) queryCategory = 'evento';
-        else if (has(['pago de tarjeta', 'pago tarjeta', 'pague la tarjeta', 'pague mi tarjeta', 'abono a tarjeta', 'tarjeta de credito', 'tdc', 'pago tc'])) queryCategory = 'pago_tc';
-        else if (has(['cuenta', 'cuentas', 'saldo', 'saldos', 'balance', 'dinero en', 'cuanto queda en'])) queryCategory = 'cuenta';
-        else if (has(['gasto', 'gastos', 'gaste', 'gastado', 'gastados', 'compra', 'compras'])) queryCategory = 'gasto';
+        else if (has(['tarea', 'tareas', 'pendiente', 'pendientes'])) {
+          queryCategory = 'tarea';
+          if (has(['pendiente', 'pendientes', 'que tengo', 'por hacer'])) queryOpts.taskStatus = 'pending';
+          if (has(['completada', 'completadas', 'terminada', 'terminadas', 'hecha', 'hechas'])) queryOpts.taskStatus = 'completed';
+        }
+        else if (has(['evento', 'eventos', 'cita', 'citas', 'que sigue'])) {
+          queryCategory = 'evento';
+          if (has(['proximo', 'proximos', 'que sigue', 'que tengo', 'viene', 'vienen'])) queryOpts.upcoming = true;
+        }
+        else if (has(['recordatorio', 'recordatorios'])) queryCategory = 'recordatorio';
+        else if (has(['pago de tarjeta', 'pago tarjeta', 'pague la tarjeta', 'pague mi tarjeta', 'abono a tarjeta', 'pago tc'])) queryCategory = 'pago_tc';
+        else if (has(['cuanto debo', 'deuda de', 'saldo de', 'cuanto tengo en', 'cuanto queda en', 'dinero en']) && findKiaAccount(t, { allowDefault: false })) {
+          queryCategory = 'cuenta';
+        }
+        else if (has(['tarjeta de credito', 'tdc', 'tarjetas de credito'])) {
+          queryCategory = 'cuenta';
+          queryOpts.accountType = 'credito';
+        }
+        else if (has(['cuenta', 'cuentas', 'saldo', 'saldos', 'balance'])) queryCategory = 'cuenta';
+        else if (has(['gasto', 'gastos', 'gaste', 'gastado', 'gastados', 'compra', 'compras', 'en que gasto'])) queryCategory = 'gasto';
         else if (has(['ingreso', 'ingresos', 'ingresado', 'ingresados'])) queryCategory = 'ingreso';
         else if (has(['ahorro', 'ahorros', 'ahorrado', 'ahorrados'])) queryCategory = 'ahorro';
 
         let dateFilter = null;
         if (has(['hoy'])) dateFilter = 'today';
         else if (has(['ayer'])) dateFilter = 'yesterday';
+        else if (has(['manana'])) dateFilter = 'tomorrow';
+        else if (has(['semana pasada', 'semana anterior'])) dateFilter = 'lastWeek';
         else if (has(['esta semana'])) dateFilter = 'week';
+        else if (has(['mes pasado', 'mes anterior'])) dateFilter = 'lastMonth';
         else if (has(['este mes'])) dateFilter = 'month';
+        else if (has(['ano pasado', 'año pasado'])) dateFilter = 'lastYear';
+        else if (has(['este ano', 'este año'])) dateFilter = 'year';
         else {
           // Mes con nombre propio ("de marzo", "en agosto del 2027"): usa los mismos
           // nombres que ya están determinados en el selector del calendario, para
@@ -13951,11 +15479,11 @@
           .replace(/\bmuestr[a-z]*\b/g, ' ')
           .replace(/\bensen[a-z]*\b/g, ' ')
           .replace(/\b(checame|checa|revisame|revisa|buscame|busca|encuentrame|encuentra|dime|mostrar|quiero|ver|elimina|eliminame|borra|borrame|quita|quitame|modifica|modificame|cambia|cambiame|actualiza|actualizame|corrige|corrigeme|edita|editame)\b/g, ' ')
-          .replace(/\b(el|la|los|las|un|una|unos|unas|de|del|mi|mis|que|se|me|tengo|hoy|ayer|esta|semana|este|mes|registro|registros|movimiento|movimientos|nota|notas|tarea|tareas|recordatorio|recordatorios|pendiente|pendientes|evento|eventos|cita|citas|gasto|gastos|gaste|gastado|gastados|compra|compras|ingreso|ingresos|ingresado|ingresados|ahorro|ahorros|ahorrado|ahorrados|diecast|diecasts|die|cast|dai|daicast|casting|castings|coleccion|boveda|cuenta|cuentas|saldo|balance|pago|tarjeta|credito|tdc|ultimo|ultima|ultimos|ultimas|reciente|recientes|todo|toda|todos|todas|algun|alguna|algunos|algunas|tipo|cuanto|cuanta|cuantos|cuantas|como|voy|llevo|he|has|hay|favor|porfa|por|en|con|queda|quedo|tengo|dinero|debo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|20\d{2})\b/g, ' ')
+          .replace(/\b(el|la|los|las|un|una|unos|unas|de|del|mi|mis|que|se|me|tengo|hoy|ayer|esta|semana|este|mes|registro|registros|movimiento|movimientos|nota|notas|tarea|tareas|recordatorio|recordatorios|pendiente|pendientes|evento|eventos|cita|citas|gasto|gastos|gaste|gastado|gastados|compra|compras|ingreso|ingresos|ingresado|ingresados|ahorro|ahorros|ahorrado|ahorrados|diecast|diecasts|die|cast|dai|daicast|casting|castings|coleccion|boveda|cuenta|cuentas|saldo|saldos|balance|pago|tarjeta|tarjetas|credito|tdc|papelera|subcategoria|subcategorias|categoria|categorias|dinero|deuda|deudas|promedio|cuanto|cuanta|cuantos|cuantas|promedio|mas|tengo|tienes|hay|sigue|proximo|proximos|viene|vienen|pasado|pasada|anterior|ano|ultimo|ultima|ultimos|ultimas|reciente|recientes|todo|toda|todos|todas|algun|alguna|algunos|algunas|tipo|cuanto|cuanta|cuantos|cuantas|como|voy|llevo|he|has|hay|favor|porfa|por|en|con|queda|quedo|tengo|dinero|debo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|20\d{2})\b/g, ' ')
           .replace(/\s{2,}/g, ' ')
           .trim();
 
-        const queryResult = runKiaQuery(queryCategory, searchText, dateFilter);
+        const queryResult = runKiaQuery(queryCategory, searchText, dateFilter, queryOpts);
         return {
           type: 'query',
           emoji: '🔎',
@@ -13969,6 +15497,8 @@
           queryTotal: queryResult.total,
           queryCount: queryResult.count,
           queryBreakdown: queryResult.breakdown,
+          queryAverage: queryResult.average,
+          queryBiggest: queryResult.biggest,
           queryDateFilterLabel: queryResult.dateFilterLabel,
           querySearchText: searchText
         };
@@ -14035,10 +15565,10 @@
       ]);
 
       const isTask = isEvent || isReminder;
-      const amount = findFirstAmountKia(t);
-      const isGasto = !isTask && !isDiecast && amount !== null && has(['gaste', 'gasto', 'pague', 'pago de', 'compre', 'costo', 'salio en', 'se me fue en', 'se me fueron']);
-      const isIngreso = !isTask && !isDiecast && !isGasto && amount !== null && has(['ingreso', 'recibi', 'cobre', 'deposito', 'deposite', 'me pagaron', 'me dieron', 'gane']);
-      const isAhorro = !isTask && !isDiecast && !isGasto && !isIngreso && amount !== null && has(['ahorre', 'ahorro', 'guarde', 'aparte']);
+      const amount = amountAny;
+      const isGasto = !isTask && !isDiecast && amount !== null && has(['gaste', 'gasto', 'pague', 'pago de', 'compre', 'costo', 'salio en', 'se me fue en', 'se me fueron', 'me cobraron', 'cobro de', 'retire', 'saque', 'inverti en', 'me costo', 'fueron de', 'debo de']);
+      const isIngreso = !isTask && !isDiecast && !isGasto && amount !== null && has(['ingreso', 'recibi', 'cobre', 'deposito', 'deposite', 'me pagaron', 'me dieron', 'gane', 'me depositaron', 'me transfirieron', 'me llego', 'entro dinero', 'vendi']);
+      const isAhorro = !isTask && !isDiecast && !isGasto && !isIngreso && amount !== null && has(['ahorre', 'ahorro', 'guarde', 'aparte', 'meti a', 'meti en']);
       const isExplicitNote = !isTask && !isDiecast && has([
         'anota', 'apunta', 'apuntame', 'nota que', 'nota de', 'nota:', 'crea una nota', 'crear nota',
         'nueva nota', 'haz una nota', 'hazme una nota', 'agrega una nota', 'agregame una nota',
@@ -14049,47 +15579,62 @@
       if (isDiecast) {
         const account = findKiaAccount(t);
         const cleanConcept = cleanDiecastConcept(text);
+        const diecastDate = findKiaDateTime(t, { past: true });
         return {
           type: 'diecast',
           emoji: '🚗',
           title: 'DieCast' + (amount !== null ? ': $' + amount.toFixed(2) : ' (sin monto)'),
           detail: cleanConcept + (account ? ' · ' + account.name : ''),
-          fields: { text: cleanConcept, amount: amount || 0, subcategoryName: 'Colección DieCast', accountId: account ? account.id : '', toAccountId: '', dateStr: '', timeStr: '' }
+          fields: { text: cleanConcept, amount: amount || 0, subcategoryName: 'Colección DieCast', accountId: account ? account.id : '', toAccountId: '', dateStr: diecastDate.dateStr || todayLocalStr(), timeStr: '' }
         };
       }
 
       if (isEvent) {
-        const { dateStr, timeStr } = findKiaDateTime(t);
+        const { dateStr, timeStr, repeat } = findKiaDateTime(t);
         // Se agrega un segundo patrón para frases SIN verbo de agendar al inicio
         // ("tengo una junta con mi jefe...", "tengo cita con el doctor..."), que
         // antes se guardaban con el "tengo (una)" pegado al concepto.
-        const cleanText = stripKiaTrigger(text, [
+        const cleanText = cleanKiaScheduleText(stripKiaTrigger(text, [
           /^(registra(me)?|crea(me)?|crear|agrega(me)?|programa(me)?|agenda(me)?|nuevo|nueva|anota(me)?)\s*(un|una|el|la)?\s*(evento|cita|reunion|reunión|junta|llamada)\s*(de|del|para|con|el|:)?\s*/i,
           /^tengo\s*(un|una)?\s*(evento|cita|reunion|reunión|junta|llamada)\s*(de|del|para|con|el|:)?\s*/i
-        ]);
+        ]));
         return {
           type: 'evento',
           emoji: '📅',
           title: 'Evento',
-          detail: cleanText + (dateStr ? ` — ${dateStr}${timeStr ? ' ' + timeStr : ''}` : ' (sin fecha detectada)'),
-          fields: { text: cleanText, amount: 0, subcategoryName: '', accountId: '', toAccountId: '', dateStr: dateStr || '', timeStr: timeStr || '' }
+          detail: (cleanText || 'Evento') + (dateStr ? ` — ${dateStr}${timeStr ? ' ' + timeStr : ''}` : ' (sin fecha detectada)') + (repeat && repeat !== 'once' ? ' · se repite' : ''),
+          fields: { text: cleanText || 'Evento', amount: 0, subcategoryName: '', accountId: '', toAccountId: '', dateStr: dateStr || '', timeStr: timeStr || '', repeat: repeat || 'once' }
         };
       }
 
       if (isReminder) {
-        const { dateStr, timeStr } = findKiaDateTime(t);
+        const { dateStr, timeStr, repeat } = findKiaDateTime(t);
         // Se agregan los sinónimos nuevos de la lista de arriba (avísame/acuérdame/
         // alarma/"que no se me olvide"/"necesito recordar") para que también se
         // les quite el disparador y no se queden pegados al concepto guardado.
-        const cleanText = stripKiaTrigger(text, [
+        let cleanText = cleanKiaScheduleText(stripKiaTrigger(text, [
           /^(recu[eé]rdame( que)?|acu[eé]rdame( que)?|av[ií]same( que)?|recordatorio( de)?|no olvides( que)?|no se me olvide( que)?|que no se me olvide( que)?|necesito recordar( que)?|tengo que|crea(me)?( una)? tarea( de)?|agrega(me)?( una)? tarea( de)?|nueva tarea( de)?|anota(me)?( una)? tarea( de)?|pon(me)?( una)? (alarma|recordatorio)( de| para)?)\s*/i
-        ]);
+        ]));
+        // Lista de tarea: "lista del súper: leche, huevos y pan" o
+        // "tarea comprar: leche, huevos, pan" -> título + subitems tachables
+        let subitems = null;
+        const listMatch = cleanText.match(/^(.{2,40}?):\s*(.+)$/);
+        if (listMatch && listMatch[2].includes(',')) {
+          const items = listMatch[2].split(/,|\s+y\s+/).map(x => x.trim()).filter(Boolean);
+          if (items.length >= 2) {
+            subitems = items;
+            cleanText = listMatch[1].replace(/^(lista|tarea)\s+(del|de|para)?\s*/i, '').trim() || listMatch[1].trim();
+            cleanText = cleanText.charAt(0).toUpperCase() + cleanText.slice(1);
+          }
+        }
         return {
           type: 'tarea',
-          emoji: dateStr ? '⏰' : '✅',
-          title: dateStr ? 'Recordatorio' : 'Tarea',
-          detail: cleanText + (dateStr ? ` — ${dateStr}${timeStr ? ' ' + timeStr : ''}` : ''),
-          fields: { text: cleanText, amount: 0, subcategoryName: '', accountId: '', toAccountId: '', dateStr: dateStr || '', timeStr: timeStr || '' }
+          emoji: subitems ? '📋' : (dateStr ? '⏰' : '✅'),
+          title: subitems ? 'Tarea con lista' : (dateStr ? 'Recordatorio' : 'Tarea'),
+          detail: cleanText + (subitems ? ' · ' + subitems.length + ' cosas: ' + subitems.join(', ') : '') +
+            (dateStr ? ` — ${dateStr}${timeStr ? ' ' + timeStr : ''}` : '') +
+            (repeat && repeat !== 'once' ? ' · se repite ' + ({ daily: 'cada día', weekly: 'cada semana', monthly: 'cada mes', annually: 'cada año' }[repeat] || '') : ''),
+          fields: { text: cleanText, amount: 0, subcategoryName: '', accountId: '', toAccountId: '', dateStr: dateStr || '', timeStr: timeStr || '', repeat: repeat || 'once', subitems: subitems }
         };
       }
 
@@ -14099,17 +15644,42 @@
         // (el usuario igual puede corregirlo en la tarjeta de confirmación).
         // Se agregan las formas con "pagué" (pretérito), que antes solo se
         // reconocían con el sustantivo "pago" ("pago de tarjeta").
-        if (type === 'gasto' && has(['tarjeta de credito', 'tarjeta credito', 'tdc', 'pago de tarjeta', 'pago tarjeta', 'pago de la tarjeta', 'pago de mi tarjeta', 'pague mi tarjeta', 'pague la tarjeta', 'pague tarjeta'])) {
+        if (type === 'gasto' && (
+          has(['tarjeta de credito', 'tarjeta credito', 'pago de tarjeta', 'pago tarjeta', 'pago de la tarjeta', 'pago de mi tarjeta', 'pague mi tarjeta', 'pague la tarjeta', 'pague tarjeta']) ||
+          /\b(pague|pago|abone|abono)\b[^,]{0,35}\b(de|a)\s+(la|mi|el)?\s*(tarjeta|tdc)\b/.test(t)
+        )) {
           type = 'pago_tc';
         }
         const subcategoryName = type === 'pago_tc' ? 'Pago de Tarjeta' : (findKiaSubcategory(t, type) || 'General');
-        const account = findKiaAccount(t);
+        let account = null, toAccount = null;
+        if (type === 'pago_tc') {
+          const pair = findKiaAccountPair(t, { preferCreditDest: true });
+          account = pair.from; toAccount = pair.to;
+          if (account && toAccount && account.accountType === 'credito' && toAccount.accountType !== 'credito') {
+            const swap = account; account = toAccount; toAccount = swap;
+          }
+        } else if (type === 'ahorro') {
+          const pair = findKiaAccountPair(t, {});
+          account = pair.from;
+          toAccount = (pair.to && pair.from && pair.to.id !== pair.from.id) ? pair.to : null;
+          if (!account) account = findKiaAccount(t);
+        } else {
+          account = findKiaAccount(t, { preferCredit: /\b(tarjeta|tdc|credito)\b/.test(t) });
+        }
+        const concept = cleanKiaFinancialConcept(text, type, account, toAccount, subcategoryName);
+        const { dateStr } = findKiaDateTime(t, { past: true });
         return {
           type: type,
           emoji: CATEGORIES[type].emoji,
           title: CATEGORIES[type].label + (type === 'pago_tc' ? '' : ': ' + subcategoryName),
-          detail: '$' + amount.toFixed(2) + (account ? ' · ' + account.name : ''),
-          fields: { text: text, amount: amount, subcategoryName: subcategoryName, accountId: account ? account.id : '', toAccountId: '', dateStr: '', timeStr: '' }
+          detail: '$' + amount.toFixed(2) + (account ? ' · ' + account.name : '') +
+            (toAccount ? ' → ' + toAccount.name : '') +
+            (dateStr && dateStr !== todayLocalStr() ? ' · ' + dateStr : ''),
+          fields: {
+            text: concept, amount: amount, subcategoryName: subcategoryName,
+            accountId: account ? account.id : '', toAccountId: toAccount ? toAccount.id : '',
+            dateStr: dateStr || todayLocalStr(), timeStr: ''
+          }
         };
       }
 
@@ -16197,6 +17767,7 @@
       { id: 'accounts-modal', closeFunc: closeAccountManager },
       { id: 'subcategories-modal', closeFunc: closeSubcategoryManager },
       { id: 'account-details-modal', closeFunc: closeAccountDetails },
+      { id: 'balance-adjust-modal', closeFunc: closeBalanceAdjust },
       { id: 'profile-settings-modal', closeFunc: closeProfileSettingsModal },
       { id: 'title-settings-modal', closeFunc: closeTitleSettingsModal },
       { id: 'password-settings-modal', closeFunc: closePasswordSettingsModal },
@@ -16258,6 +17829,10 @@
     window.closePasswordSettingsModal = closePasswordSettingsModal;
     window.openAccountDetails = openAccountDetails;
     window.closeAccountDetails = closeAccountDetails;
+    window.openBalanceAdjust = openBalanceAdjust;
+    window.closeBalanceAdjust = closeBalanceAdjust;
+    window.updateBalanceAdjustPreview = updateBalanceAdjustPreview;
+    window.saveBalanceAdjust = saveBalanceAdjust;
     window.openSubcategoryManager = openSubcategoryManager;
     window.closeSubcategoryManager = closeSubcategoryManager;
     window.openAccountManager = openAccountManager;
@@ -16691,9 +18266,21 @@
 
     <div id="mascot-speech-bubble" class="mascot-speech-bubble"></div>
     <div id="mascot-aura-glow" class="mascot-aura-glow"></div>
-    <div id="mascot-sprite" class="mascot-sprite"></div>
+    <div id="mascot-stage" class="mascot-stage" aria-hidden="true">
+      <div class="mascot-stage-steps"><i></i><i></i><i></i></div>
+      <div class="mascot-stage-shadow"></div>
+      <div class="mascot-stage-thickness"></div>
+      <div class="mascot-stage-platform"></div>
+      <div class="mascot-stage-gem"></div>
+    </div>
+    <div id="mascot-turntable" class="mascot-turntable">
+      <div id="mascot-depth" class="mascot-depth" aria-hidden="true"></div>
+      <div id="mascot-sprite" class="mascot-sprite"></div>
+      <div class="mascot-sheen" aria-hidden="true"></div>
+    </div>
     <div id="mascot-fx-layer" class="mascot-fx-layer"></div>
   </div>
+  <div id="mascot-trail-layer" class="mascot-trail-layer" aria-hidden="true"></div>
 
 
   <!-- Cuadro flotante: aparece al tocar a Kia 3 veces seguidas -->
@@ -16747,33 +18334,36 @@
               <option value="ingreso">📈 Ingreso</option>
               <option value="ahorro">💰 Ahorro</option>
               <option value="pago_tc">💳 Pago de Tarjeta</option>
+              <option value="transferencia">🔀 Transferencia</option>
+              <option value="ajuste">⚖️ Ajuste de saldo</option>
+              <option value="nota_dinero">💸 Nota de dinero</option>
               <option value="diecast">🚗 DieCast</option>
             </select>
           </div>
 
           <div class="kia-mic-field">
-            <label for="kia-mic-edit-text">Concepto / texto</label>
-            <textarea id="kia-mic-edit-text" rows="2" maxlength="300"></textarea>
+            <label id="kia-mic-text-label" for="kia-mic-edit-text">Concepto / texto</label>
+            <textarea id="kia-mic-edit-text" rows="2" maxlength="300" oninput="window.updateSmartMicPreview()"></textarea>
           </div>
 
           <div id="kia-mic-field-amount" class="kia-mic-field">
-            <label for="kia-mic-edit-amount">Monto</label>
-            <input type="number" id="kia-mic-edit-amount" step="0.01" min="0" placeholder="0.00" inputmode="decimal">
+            <label id="kia-mic-amount-label" for="kia-mic-edit-amount">Monto</label>
+            <input type="number" id="kia-mic-edit-amount" step="0.01" min="0" placeholder="0.00" inputmode="decimal" oninput="window.updateSmartMicPreview()">
           </div>
 
           <div id="kia-mic-field-subcategory" class="kia-mic-field">
-            <label for="kia-mic-edit-subcategory">Categoría</label>
-            <select id="kia-mic-edit-subcategory"></select>
+            <label id="kia-mic-subcategory-label" for="kia-mic-edit-subcategory">Categoría</label>
+            <select id="kia-mic-edit-subcategory" onchange="window.updateSmartMicPreview()"></select>
           </div>
 
           <div id="kia-mic-field-account" class="kia-mic-field">
             <label id="kia-mic-account-label" for="kia-mic-edit-account">Cuenta</label>
-            <select id="kia-mic-edit-account"></select>
+            <select id="kia-mic-edit-account" onchange="window.updateSmartMicPreview()"></select>
           </div>
 
           <div id="kia-mic-field-toaccount" class="kia-mic-field">
             <label id="kia-mic-toaccount-label" for="kia-mic-edit-toaccount">Tarjeta a pagar</label>
-            <select id="kia-mic-edit-toaccount"></select>
+            <select id="kia-mic-edit-toaccount" onchange="window.updateSmartMicPreview()"></select>
           </div>
 
           <div class="kia-mic-field-row">
@@ -16786,6 +18376,8 @@
               <input type="time" id="kia-mic-edit-time">
             </div>
           </div>
+
+          <div id="kia-mic-preview" class="kia-mic-preview" style="display:none"></div>
         </div>
 
         <!-- Total de la consulta (solo para gasto/ingreso/ahorro/diecast/pago_tc con
@@ -16840,7 +18432,7 @@
         <button type="button" onclick="window.submitSmartMicText()" aria-label="Enviar"><i data-lucide="arrow-up" style="width:16px;height:16px;"></i></button>
       </div>
 
-      <p class="kia-mic-hint">Ej: "gasté 150 en tacos", "recuérdame pagar la renta mañana a las 9am", "ahorré 500 para el viaje"</p>
+      <p class="kia-mic-hint">Ej: "ajusta mi tarjeta, ahora debo 3,200 porque pagué", "ayer gasté doscientos en tacos", "pasa 500 de efectivo a Nu", "¿cuánto gasté el mes pasado?"</p>
     </div>
   </div>
 
@@ -17074,6 +18666,11 @@
        sea la pose (de frente o caminando de lado). */
     var MASCOT_BASE_HEIGHT = 93;
     var currentGridW = WOLF_GRID_W, currentGridH = WOLF_GRID_H;
+    var depthEl = null;
+    function setSpriteHtml(html) {
+      if (spriteEl) spriteEl.innerHTML = html;
+      if (depthEl) depthEl.innerHTML = html;
+    }
     function setSpriteBox(gw, gh) {
       if (!wolfEl) return;
       currentGridW = gw; currentGridH = gh;
@@ -17219,6 +18816,10 @@
     var tapSeqTimers = [];
     var isDragging = false;
     var dragMoved = false;
+    var stageEl = null, turntableEl = null, trailLayerEl = null;
+    var moveAnimId = null, moveToken = 0, lastTrailAt = 0, spinTimer = null;
+    var mascotReducedMotion = false;
+    try { mascotReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
     var dragOffsetX = 0, dragOffsetY = 0;
     var suppressNextClick = false;
     var POS_KEY = 'mascotPos';
@@ -17272,7 +18873,7 @@
         'confirm-modal', 'hover-images-modal', 'diecast-view-modal', 'movement-view-modal', 'category-summary-modal',
         'notification-settings-modal', 'task-calendar-modal', 'notes-trash-modal',
         'calc-widget-modal', 'mascot-settings-modal', 'vault-pin-modal', 'vault-modal', 'vault-view-modal',
-        'vault-icon-modal', 'vault-pattern-setup-modal', 'calendar-settings-modal'];
+        'vault-icon-modal', 'vault-pattern-setup-modal', 'calendar-settings-modal', 'balance-adjust-modal'];
       for (var i = 0; i < ids.length; i++) {
         var el = document.getElementById(ids[i]);
         if (el && !el.classList.contains('hidden')) return true;
@@ -17285,6 +18886,81 @@
       facing = dir;
       wolfEl.classList.toggle('mascot-facing-left', dir === 'left');
       wolfEl.classList.toggle('mascot-facing-right', dir === 'right');
+      wolfEl.style.setProperty('--mascot-facing-angle', dir === 'left' ? '180deg' : '0deg');
+      wolfEl.classList.remove('mascot-turning');
+      void wolfEl.offsetWidth;
+      wolfEl.classList.add('mascot-turning');
+      setTimeout(function () { if (wolfEl) wolfEl.classList.remove('mascot-turning'); }, 640);
+    }
+
+    // Profundidad: más abajo en la pantalla = más cerca de quien mira,
+    // así que Kia y su piso se ven un poco más grandes; arriba, más lejos.
+    function updateMascotDepth() {
+      if (!wolfEl) return;
+      var ratio = Math.max(0, Math.min(1, posY / Math.max(1, window.innerHeight)));
+      var depth = 0.90 + ratio * 0.18;
+      wolfEl.style.setProperty('--mascot-depth', depth.toFixed(3));
+    }
+
+    function mascotFeet() {
+      var w = wolfEl ? wolfEl.offsetWidth : 61;
+      var h = wolfEl ? wolfEl.offsetHeight : 93;
+      return { x: posX + w / 2, y: posY + h - 3, w: w, h: h };
+    }
+
+    // Escalón que queda marcado en la pantalla por donde Kia va pasando.
+    function spawnTrailStep(x, y, isNext) {
+      if (!trailLayerEl || mascotReducedMotion) return;
+      while (trailLayerEl.children.length > 26) trailLayerEl.removeChild(trailLayerEl.firstChild);
+      var step = document.createElement('div');
+      step.className = 'mascot-trail-step' + (isNext ? ' is-next' : '');
+      var feet = mascotFeet();
+      step.style.left = (typeof x === 'number' ? x : feet.x) + 'px';
+      step.style.top = (typeof y === 'number' ? y : feet.y) + 'px';
+      step.style.width = Math.max(58, feet.w * 1.18) + 'px';
+      step.style.marginLeft = (-Math.max(58, feet.w * 1.18) / 2) + 'px';
+      trailLayerEl.appendChild(step);
+      setTimeout(function () { if (step.parentNode) step.parentNode.removeChild(step); }, 1600);
+    }
+
+    function spawnMascotDust(count) {
+      var layer = document.getElementById('mascot-fx-layer');
+      if (!layer || mascotReducedMotion) return;
+      for (var i = 0; i < (count || 5); i++) {
+        var dust = document.createElement('span');
+        dust.className = 'mascot-dust';
+        dust.style.left = (28 + Math.random() * 44) + '%';
+        dust.style.top = (94 + Math.random() * 4) + '%';
+        dust.style.setProperty('--dust-x', Math.round((Math.random() - 0.5) * 44) + 'px');
+        layer.appendChild(dust);
+        (function (el) { setTimeout(function () { if (el && el.parentNode) el.parentNode.removeChild(el); }, 700); })(dust);
+      }
+    }
+
+    function mascotLand() {
+      if (!wolfEl) return;
+      wolfEl.style.setProperty('--mascot-hop', '0px');
+      wolfEl.style.setProperty('--mascot-shadow-scale', '1');
+      wolfEl.classList.remove('mascot-climbing', 'mascot-climbing-down', 'mascot-landing');
+      void wolfEl.offsetWidth;
+      wolfEl.classList.add('mascot-landing');
+      spawnMascotDust(5);
+      setTimeout(function () { if (wolfEl) wolfEl.classList.remove('mascot-landing'); }, 360);
+    }
+
+    // Vuelta 3D ocasional cuando está quieta, para que se le vea el volumen.
+    function scheduleMascotSpin() {
+      clearTimeout(spinTimer);
+      spinTimer = setTimeout(function () {
+        if (wolfEl && !isRunning && !isDragging && isMascotEnabled() && !modalIsOpen() && !mascotReducedMotion) {
+          wolfEl.classList.remove('mascot-spin');
+          void wolfEl.offsetWidth;
+          wolfEl.classList.add('mascot-spin');
+          spawnMascotDust(4);
+          setTimeout(function () { if (wolfEl) wolfEl.classList.remove('mascot-spin'); }, 950);
+        }
+        scheduleMascotSpin();
+      }, 17000 + Math.random() * 14000);
     }
 
     /* ---------- Animación real de carrera (patas alternadas), no solo voltear ---------- */
@@ -17300,16 +18976,16 @@
         setSpriteBox(WOLF_RUN_GRID_W, WOLF_RUN_GRID_H);
         clearTimeout(runAnimTimer);
         runFrameIndex = 0;
-        spriteEl.innerHTML = buildWolfSvg(
+        setSpriteHtml(buildWolfSvg(
           WOLF_RUN_FRAMES[0], WOLF_RUN_GRID_W, WOLF_RUN_GRID_H, 'mid', WOLF_PROFILE_PALETTE
-        );
+        ));
         function stepRunFrame() {
           if (!spriteEl || !isRunning) return;
           runFrameIndex = (runFrameIndex + 1) % WOLF_RUN_FRAMES.length;
-          spriteEl.innerHTML = buildWolfSvg(
+          setSpriteHtml(buildWolfSvg(
             WOLF_RUN_FRAMES[runFrameIndex],
             WOLF_RUN_GRID_W, WOLF_RUN_GRID_H, 'mid', WOLF_PROFILE_PALETTE
-          );
+          ));
           /* Los cuadros de zancada extendida (0 y 2) se sostienen un poco
              más que los de recogida (1 y 3), para un trote más natural. */
           var isReach = (runFrameIndex % 2 === 0);
@@ -17327,21 +19003,127 @@
       wolfEl.classList.remove('mascot-running');
       wolfEl.classList.add('mascot-idle-state');
       setSpriteBox(WOLF_GRID_W, WOLF_GRID_H);
-      spriteEl.innerHTML = buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid');
+      setSpriteHtml(buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid'));
       scheduleIdleGesture();
       scheduleTailWag();
+      scheduleMascotSpin();
     }
 
+    function cancelMascotMove() {
+      moveToken++;
+      if (moveAnimId) cancelAnimationFrame(moveAnimId);
+      moveAnimId = null;
+      if (wolfEl) {
+        wolfEl.style.setProperty('--mascot-hop', '0px');
+        wolfEl.style.setProperty('--mascot-tilt', '0deg');
+        wolfEl.style.setProperty('--mascot-shadow-scale', '1');
+        wolfEl.classList.remove('mascot-climbing', 'mascot-climbing-down');
+      }
+    }
+
+    // Desplazamiento con entorno: Kia corre sobre su pisito y, si el destino
+    // está más arriba o más abajo, sube/baja POR ESCALONES bien definidos:
+    // se mantiene en un nivel, salta al siguiente (con arco, sombra que se
+    // achica y el escalón destino marcado en rosa), aterriza con polvito y
+    // sigue. La estela de escalones marca el camino en la pantalla.
     function moveTo(x, y) {
       if (!wolfEl) return;
-      if (x > posX + 2) setFacing('right');
-      else if (x < posX - 2) setFacing('left');
-      posX = x; posY = y;
-      wolfEl.style.left = x + 'px';
-      wolfEl.style.top = y + 'px';
+      var startX = posX, startY = posY;
+      var dx = x - startX, dy = y - startY;
+      var dist = Math.hypot(dx, dy);
+      if (dx > 2) setFacing('right');
+      else if (dx < -2) setFacing('left');
+
+      if (mascotReducedMotion || dist < 6) {
+        cancelMascotMove();
+        posX = x; posY = y;
+        wolfEl.style.left = x + 'px';
+        wolfEl.style.top = y + 'px';
+        updateMascotDepth();
+        return;
+      }
+
+      cancelMascotMove();
+      var token = moveToken;
+      var steps = Math.abs(dy) > 42 ? Math.max(1, Math.min(6, Math.round(Math.abs(dy) / 38))) : 0;
+      var duration = Math.max(850, Math.min(3400, dist / 0.27 + steps * 130));
+      var facingSign = facing === 'left' ? -1 : 1;
+      var tilt = dist > 0 ? Math.max(-9, Math.min(9, (dy / dist) * 11)) * facingSign : 0;
+      wolfEl.style.setProperty('--mascot-tilt', tilt.toFixed(1) + 'deg');
+      wolfEl.classList.toggle('mascot-climbing', steps > 0);
+      wolfEl.classList.toggle('mascot-climbing-down', steps > 0 && dy > 0);
       startRunAnimation();
       clearTimeout(runStopTimer);
-      runStopTimer = setTimeout(stopRunAnimation, 1950);
+
+      var startTime = null;
+      var lastLevel = 0;
+      var announcedLevel = -1;
+      function frame(now) {
+        if (token !== moveToken || !wolfEl) return;
+        if (startTime === null) startTime = now;
+        var rawP = Math.min(1, (now - startTime) / duration);
+        // Suave al arrancar y al llegar, firme en el tramo del medio.
+        var p = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+        var curX = startX + dx * p;
+        var curY, hop = 0;
+
+        if (steps > 0) {
+          var levelFloat = p * steps;
+          var level = Math.min(steps - 1, Math.floor(levelFloat));
+          var frac = levelFloat - level;
+          if (p >= 1) {
+            curY = y;
+          } else if (frac < 0.68) {
+            curY = startY + dy * (level / steps);
+          } else {
+            var hopP = (frac - 0.68) / 0.32;
+            var smooth = hopP * hopP * (3 - 2 * hopP);
+            curY = startY + dy * ((level + smooth) / steps);
+            hop = -Math.sin(hopP * Math.PI) * 17;
+            if (announcedLevel !== level) {
+              announcedLevel = level;
+              var nextX = startX + dx * ((level + 1) / steps);
+              var nextY = startY + dy * ((level + 1) / steps) + wolfEl.offsetHeight - 3;
+              spawnTrailStep(nextX + wolfEl.offsetWidth / 2, nextY, true);
+            }
+          }
+          var currentLevel = Math.round(levelFloat);
+          if (currentLevel !== lastLevel) {
+            lastLevel = currentLevel;
+            spawnMascotDust(3);
+          }
+        } else {
+          curY = startY + dy * p;
+          hop = -Math.sin(p * Math.PI) * 5;
+        }
+
+        posX = curX; posY = curY;
+        wolfEl.style.left = curX + 'px';
+        wolfEl.style.top = curY + 'px';
+        wolfEl.style.setProperty('--mascot-hop', hop.toFixed(1) + 'px');
+        wolfEl.style.setProperty('--mascot-shadow-scale', (1 + hop / 95).toFixed(3));
+        updateMascotDepth();
+
+        if (now - lastTrailAt > 105 && rawP < 0.98) {
+          lastTrailAt = now;
+          spawnTrailStep();
+        }
+
+        if (rawP < 1) {
+          moveAnimId = requestAnimationFrame(frame);
+        } else {
+          moveAnimId = null;
+          posX = x; posY = y;
+          wolfEl.style.left = x + 'px';
+          wolfEl.style.top = y + 'px';
+          wolfEl.style.setProperty('--mascot-tilt', '0deg');
+          updateMascotDepth();
+          spawnTrailStep();
+          mascotLand();
+          runStopTimer = setTimeout(stopRunAnimation, 190);
+        }
+      }
+      moveAnimId = requestAnimationFrame(frame);
     }
 
     function pickWanderTarget() {
@@ -17370,9 +19152,9 @@
       var delay = 3000;
       blinkTimer = setTimeout(function () {
         if (spriteEl && !isRunning && !noteBoxEl.classList.contains('mascot-note-box-visible')) {
-          spriteEl.innerHTML = buildWolfSvg(WOLF_FRAME_BLINK, WOLF_GRID_W, WOLF_GRID_H, 'mid');
+          setSpriteHtml(buildWolfSvg(WOLF_FRAME_BLINK, WOLF_GRID_W, WOLF_GRID_H, 'mid'));
           setTimeout(function () {
-            if (spriteEl && !isRunning) spriteEl.innerHTML = buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid');
+            if (spriteEl && !isRunning) setSpriteHtml(buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid'));
           }, 130);
         }
         scheduleBlink();
@@ -17407,15 +19189,15 @@
       clearTimeout(tailWagTimer);
       tailWagTimer = setTimeout(function () {
         if (spriteEl && !isRunning && wolfEl && !noteBoxEl.classList.contains('mascot-note-box-visible')) {
-          spriteEl.innerHTML = buildWolfSvg(withTail(WOLF_FRAME_IDLE, 0), WOLF_GRID_W, WOLF_GRID_H, 'mid');
+          setSpriteHtml(buildWolfSvg(withTail(WOLF_FRAME_IDLE, 0), WOLF_GRID_W, WOLF_GRID_H, 'mid'));
           setTimeout(function () {
-            if (spriteEl && !isRunning) spriteEl.innerHTML = buildWolfSvg(withTail(WOLF_FRAME_IDLE, 1), WOLF_GRID_W, WOLF_GRID_H, 'mid');
+            if (spriteEl && !isRunning) setSpriteHtml(buildWolfSvg(withTail(WOLF_FRAME_IDLE, 1), WOLF_GRID_W, WOLF_GRID_H, 'mid'));
           }, 220);
           setTimeout(function () {
-            if (spriteEl && !isRunning) spriteEl.innerHTML = buildWolfSvg(withTail(WOLF_FRAME_IDLE, 0), WOLF_GRID_W, WOLF_GRID_H, 'mid');
+            if (spriteEl && !isRunning) setSpriteHtml(buildWolfSvg(withTail(WOLF_FRAME_IDLE, 0), WOLF_GRID_W, WOLF_GRID_H, 'mid'));
           }, 440);
           setTimeout(function () {
-            if (spriteEl && !isRunning) spriteEl.innerHTML = buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid');
+            if (spriteEl && !isRunning) setSpriteHtml(buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid'));
           }, 660);
         }
         scheduleTailWag();
@@ -17439,9 +19221,9 @@
           } else {
             gestureFrame = shiftRows(WOLF_FRAME_IDLE, 0, 2, 1);    // oreja que se mueve un poco
           }
-          spriteEl.innerHTML = buildWolfSvg(gestureFrame, WOLF_GRID_W, WOLF_GRID_H, 'mid');
+          setSpriteHtml(buildWolfSvg(gestureFrame, WOLF_GRID_W, WOLF_GRID_H, 'mid'));
           setTimeout(function () {
-            if (spriteEl && !isRunning) spriteEl.innerHTML = buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid');
+            if (spriteEl && !isRunning) setSpriteHtml(buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid'));
           }, 260);
         }
         scheduleIdleGesture();
@@ -17674,6 +19456,12 @@
     function pokeAnim() {
       if (!wolfEl) return;
       wolfEl.classList.add('mascot-poked');
+      if (!mascotReducedMotion && Math.random() < 0.55) {
+        wolfEl.classList.remove('mascot-spin');
+        void wolfEl.offsetWidth;
+        wolfEl.classList.add('mascot-spin');
+        setTimeout(function () { if (wolfEl) wolfEl.classList.remove('mascot-spin'); }, 950);
+      }
       // Clase aparte para el aura (no reutiliza 'mascot-poked') porque esa se
       // quita a los 360ms -justo lo que dura el squish de mascotPoke- y el
       // pulso del aura necesita más tiempo (0.8s) para no cortarse a la mitad.
@@ -17775,18 +19563,18 @@
       clearTimeout(idleGestureTimer);
       clearTimeout(tailWagTimer);
 
-      spriteEl.innerHTML = buildWolfSvg(WOLF_FRAME_TONGUE, WOLF_GRID_W, WOLF_GRID_H, 'mid');
+      setSpriteHtml(buildWolfSvg(WOLF_FRAME_TONGUE, WOLF_GRID_W, WOLF_GRID_H, 'mid'));
 
       tapSeqTimers.push(setTimeout(function () {
         if (!spriteEl || isRunning) return;
         setSpriteBox(WOLF_PLAYBOW_GRID_W, WOLF_PLAYBOW_GRID_H);
-        spriteEl.innerHTML = buildWolfSvg(WOLF_FRAME_PLAYBOW, WOLF_PLAYBOW_GRID_W, WOLF_PLAYBOW_GRID_H, 'mid', WOLF_PROFILE_PALETTE);
+        setSpriteHtml(buildWolfSvg(WOLF_FRAME_PLAYBOW, WOLF_PLAYBOW_GRID_W, WOLF_PLAYBOW_GRID_H, 'mid', WOLF_PROFILE_PALETTE));
       }, 1000));
 
       tapSeqTimers.push(setTimeout(function () {
         if (!spriteEl) return;
         setSpriteBox(WOLF_GRID_W, WOLF_GRID_H);
-        spriteEl.innerHTML = buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid');
+        setSpriteHtml(buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid'));
         scheduleBlink();
         scheduleIdleGesture();
         scheduleTailWag();
@@ -17909,10 +19697,64 @@
       try { micRecognition.start(); } catch (e) {}
     };
 
+    // Corrección hablada sobre el formulario que ya está en pantalla:
+    // "no, eran 200", "ponlo en Nu", "mejor como ingreso",
+    // "cambia el concepto a tacos del pastor".
+    function trySmartMicCorrection(cleanText) {
+      if (!micPendingResult || !micPendingResult.fields) return false;
+      var t = stripAccentsKiaLocal(cleanText).toLowerCase();
+      var looksLikeCorrection = /^(no|mejor|perdon|corrijo|corrige|ponlo|ponla|cambia|cambialo|cambiala|eran|era|son|es|que sea|en realidad)\b/.test(t) ||
+        /\b(el monto|la cantidad|el concepto|la cuenta|como ingreso|como gasto|como ahorro)\b/.test(t);
+      if (!looksLikeCorrection) return false;
+
+      var changed = [];
+      var amountMatch = t.match(/\$?\s*(\d[\d.,]*)/);
+      var amountEl = document.getElementById('kia-mic-edit-amount');
+      if (amountMatch && amountEl && /\b(eran|era|son|es|monto|cantidad|mejor|no)\b/.test(t)) {
+        var parsedAmount = parseFloat(amountMatch[1].replace(/,/g, ''));
+        if (isFinite(parsedAmount)) { amountEl.value = parsedAmount; changed.push('el monto a ' + kiaFormatCurrency(parsedAmount)); }
+      }
+      var accountsList = (typeof window.kiaGetAccountsList === 'function') ? window.kiaGetAccountsList() : [];
+      var accSel = document.getElementById('kia-mic-edit-account');
+      if (accSel) {
+        for (var i = 0; i < accountsList.length; i++) {
+          var accName = stripAccentsKiaLocal(accountsList[i].name).toLowerCase();
+          if (accName && (' ' + t.replace(/[^a-z0-9]+/g, ' ') + ' ').indexOf(' ' + accName + ' ') !== -1) {
+            accSel.value = accountsList[i].id;
+            changed.push('la cuenta a ' + accountsList[i].name);
+            break;
+          }
+        }
+      }
+      var typeSel = document.getElementById('kia-mic-edit-type');
+      var typeMatch = t.match(/\bcomo\s+(gasto|ingreso|ahorro|nota|tarea|evento|transferencia)\b/);
+      if (typeMatch && typeSel) {
+        typeSel.value = typeMatch[1];
+        populateSmartMicSubcategorySelect(typeMatch[1], null);
+        applySmartMicTypeVisibility(typeMatch[1]);
+        changed.push('el tipo a ' + typeMatch[1]);
+      }
+      var conceptMatch = cleanText.match(/\b(?:concepto|texto|nombre|titulo|título)\s+(?:a|es|sea|:)?\s*(.+)$/i) ||
+        cleanText.match(/\bque\s+diga\s+(.+)$/i);
+      var textEl = document.getElementById('kia-mic-edit-text');
+      if (conceptMatch && textEl) {
+        textEl.value = conceptMatch[1].trim();
+        changed.push('el concepto');
+      }
+      if (!changed.length) return false;
+      if (micOverlayEl) micOverlayEl.classList.add('kia-mic-has-result');
+      window.updateSmartMicPreview();
+      var msg = 'Corregido: ' + changed.join(', ') + '. Revisa y toca Guardar.';
+      if (micStatusEl) micStatusEl.textContent = msg;
+      speakMascotText(msg);
+      return true;
+    }
+
     function processSmartMicText(text) {
       stopMicListeningUI();
       var cleanText = collapseRepeatedPhrase(text);
       if (micTranscriptEl) micTranscriptEl.textContent = cleanText;
+      if (trySmartMicCorrection(cleanText)) return;
       if (micStatusEl) micStatusEl.textContent = 'Pensando...';
       setTimeout(function () {
         var result = (typeof window.mascotHandleVoiceCommand === 'function') ? window.mascotHandleVoiceCommand(cleanText) : null;
@@ -17927,9 +19769,9 @@
     }
 
     // Íconos y etiquetas por tipo, usados por el selector de tipo y por la vista simple.
-    var KIA_TYPE_ICONS = { nota: '📝', tarea: '✅', evento: '📅', gasto: '📉', ingreso: '📈', ahorro: '💰', pago_tc: '💳', diecast: '🚗' };
-    var KIA_AMOUNT_TYPES = ['gasto', 'ingreso', 'ahorro', 'pago_tc', 'diecast'];
-    var KIA_SUBCATEGORY_TYPES = ['gasto', 'ingreso', 'ahorro'];
+    var KIA_TYPE_ICONS = { nota: '📝', tarea: '✅', evento: '📅', gasto: '📉', ingreso: '📈', ahorro: '💰', pago_tc: '💳', transferencia: '🔀', ajuste: '⚖️', nota_dinero: '💸', diecast: '🚗' };
+    var KIA_AMOUNT_TYPES = ['gasto', 'ingreso', 'ahorro', 'pago_tc', 'transferencia', 'ajuste', 'nota_dinero', 'diecast'];
+    var KIA_SUBCATEGORY_TYPES = ['gasto', 'ingreso', 'ahorro', 'nota_dinero'];
 
     // Mismo color por categoría que CATEGORIES en el módulo principal (ver arriba en
     // el archivo) — se repite aquí porque este <script> normal no puede ver variables
@@ -18029,6 +19871,12 @@
           searchLabel = result.querySearchText ? ' en ' + result.querySearchText : '';
         }
         var sentence = dateLabel + ', ' + MOVEMENT_VERBS[category] + ' ' + totalFormatted + searchLabel + ' (' + kiaMovementNounPhrase(category, count) + ').';
+        if (count > 1 && typeof result.queryAverage === 'number') {
+          sentence += ' El promedio es ' + kiaFormatCurrency(result.queryAverage) + ' por registro.';
+        }
+        if (result.queryBiggest && count > 1) {
+          sentence += ' El mayor fue ' + result.queryBiggest.concept + ' por ' + kiaFormatCurrency(result.queryBiggest.amount) + '.';
+        }
         // Desglose (top 2) solo cuando no se pidió ya una subcategoría/búsqueda
         // específica — si no, repetiría lo mismo que ya dice la frase principal.
         if (result.queryBreakdown && result.queryBreakdown.length > 1 && !result.querySearchText) {
@@ -18062,6 +19910,7 @@
       var warningEl = document.getElementById('kia-mic-warning-banner');
       var isBoveda = result.type === 'boveda';
       var isCalendarNav = result.type === 'calendar_nav';
+      var isSimpleAction = (isBoveda || isCalendarNav || result.type === 'accion') && typeof result.save === 'function';
       var isWeatherQuery = result.type === 'weather_query';
       var isQuery = result.type === 'query';
       var isError = result.type === 'error';
@@ -18102,12 +19951,14 @@
         speakMascotText(result.speak || result.detail || result.title || 'No entendí bien, intenta de nuevo.');
       } else if (isQuery) {
         renderSmartMicQueryResults(result);
-        if (result.queryResults && result.queryResults.length) {
+        if (result.speak) {
+          speakMascotText(result.speak);
+        } else if (result.queryResults && result.queryResults.length) {
           speakMascotText(buildKiaQuerySpeech(result));
         } else if (result.queryEmptyMessage) {
           speakMascotText(result.queryEmptyMessage);
         }
-      } else if (isBoveda || isCalendarNav) {
+      } else if (isSimpleAction) {
         // La Bóveda y la navegación del calendario tienen su propio flujo (una pide
         // PIN o guarda texto privado, la otra mueve el mes/año visible); ninguna
         // tiene sentido como movimiento financiero editable con el formulario normal.
@@ -18451,7 +20302,7 @@
       var textEl = document.getElementById('kia-mic-edit-text');
       if (textEl) textEl.value = f.text || '';
       var amountEl = document.getElementById('kia-mic-edit-amount');
-      if (amountEl) amountEl.value = (typeof f.amount === 'number' && f.amount) ? f.amount : '';
+      if (amountEl) amountEl.value = (typeof f.amount === 'number' && isFinite(f.amount)) ? f.amount : '';
       var dateEl = document.getElementById('kia-mic-edit-date');
       if (dateEl) dateEl.value = f.dateStr || '';
       var timeEl = document.getElementById('kia-mic-edit-time');
@@ -18481,6 +20332,11 @@
     function populateSmartMicSubcategorySelect(type, subcategoryName) {
       var subSel = document.getElementById('kia-mic-edit-subcategory');
       if (!subSel) return;
+      if (type === 'nota_dinero') {
+        subSel.innerHTML = '<option value="deuda">💸 Deuda</option><option value="ahorro">🐷 Ahorro</option>';
+        subSel.value = subcategoryName === 'ahorro' ? 'ahorro' : 'deuda';
+        return;
+      }
       var filtered = (typeof window.kiaGetSubcategoriesForType === 'function') ? window.kiaGetSubcategoriesForType(type) : [];
       if (!filtered.length) {
         subSel.innerHTML = '<option value="General">General</option>';
@@ -18499,9 +20355,10 @@
     function applySmartMicTypeVisibility(type) {
       var showAmount = KIA_AMOUNT_TYPES.indexOf(type) !== -1;
       var showSubcategory = KIA_SUBCATEGORY_TYPES.indexOf(type) !== -1;
-      var showAccount = showAmount;
-      var showToAccount = (type === 'pago_tc' || type === 'ahorro');
-      var showDateTime = (type === 'tarea' || type === 'evento');
+      var showAccount = showAmount && type !== 'nota_dinero';
+      var showToAccount = (type === 'pago_tc' || type === 'ahorro' || type === 'transferencia');
+      var showDate = (type === 'tarea' || type === 'evento' || showAmount);
+      var showTime = (type === 'tarea' || type === 'evento');
 
       var set = function (id, show) {
         var el = document.getElementById(id);
@@ -18511,16 +20368,90 @@
       set('kia-mic-field-subcategory', showSubcategory);
       set('kia-mic-field-account', showAccount);
       set('kia-mic-field-toaccount', showToAccount);
-      set('kia-mic-field-date', showDateTime);
-      set('kia-mic-field-time', showDateTime);
+      set('kia-mic-field-date', showDate && type !== 'nota_dinero');
+      set('kia-mic-field-time', showTime);
 
+      var textLabel = document.getElementById('kia-mic-text-label');
+      if (textLabel) textLabel.textContent =
+        type === 'ajuste' ? '¿Qué movimiento hiciste? (se verá en el historial)' :
+        type === 'nota_dinero' ? 'Título de la nota' :
+        type === 'transferencia' ? 'Concepto de la transferencia' : 'Concepto / texto';
+      var amountLabel = document.getElementById('kia-mic-amount-label');
+      if (amountLabel) {
+        if (type === 'ajuste') {
+          var accSel = document.getElementById('kia-mic-edit-account');
+          var accountsList = (typeof window.kiaGetAccountsList === 'function') ? window.kiaGetAccountsList() : [];
+          var selected = accountsList.find(function (a) { return accSel && a.id === accSel.value; });
+          amountLabel.textContent = selected && selected.accountType === 'credito' ? '¿Cuánto debes ahora?' : '¿Cuánto tienes ahora?';
+        } else if (type === 'nota_dinero') amountLabel.textContent = 'Total de la nota';
+        else amountLabel.textContent = 'Monto';
+      }
+      var subLabel = document.getElementById('kia-mic-subcategory-label');
+      if (subLabel) subLabel.textContent = type === 'nota_dinero' ? 'Tipo de nota' : 'Categoría';
       var accLabel = document.getElementById('kia-mic-account-label');
-      if (accLabel) accLabel.textContent = (type === 'pago_tc') ? 'Pagar desde' : (type === 'ahorro' ? 'Cuenta origen' : 'Cuenta');
+      if (accLabel) accLabel.textContent =
+        type === 'pago_tc' ? 'Pagar desde' :
+        type === 'transferencia' ? 'Sale de' :
+        type === 'ajuste' ? 'Cuenta a ajustar' :
+        type === 'ahorro' ? 'Cuenta origen' : 'Cuenta';
       var toAccLabel = document.getElementById('kia-mic-toaccount-label');
-      if (toAccLabel) toAccLabel.textContent = (type === 'pago_tc') ? 'Tarjeta a pagar' : 'Cuenta de ahorro destino';
+      if (toAccLabel) toAccLabel.textContent =
+        type === 'pago_tc' ? 'Tarjeta a pagar' :
+        type === 'transferencia' ? 'Entra a' : 'Cuenta de ahorro destino';
 
       if (micResultIconEl) micResultIconEl.textContent = KIA_TYPE_ICONS[type] || '📝';
+      window.updateSmartMicPreview();
     }
+
+    // Vista previa en vivo para ajuste, transferencia y nota de dinero:
+    // se ve exactamente qué va a pasar antes de tocar Guardar.
+    window.updateSmartMicPreview = function () {
+      var previewEl = document.getElementById('kia-mic-preview');
+      if (!previewEl) return;
+      var typeSel = document.getElementById('kia-mic-edit-type');
+      var type = typeSel ? typeSel.value : '';
+      var amountEl = document.getElementById('kia-mic-edit-amount');
+      var amount = amountEl ? parseFloat(amountEl.value) : NaN;
+      var textEl = document.getElementById('kia-mic-edit-text');
+      var text = textEl ? textEl.value.trim() : '';
+      var accountsList = (typeof window.kiaGetAccountsList === 'function') ? window.kiaGetAccountsList() : [];
+      var accSel = document.getElementById('kia-mic-edit-account');
+      var toAccSel = document.getElementById('kia-mic-edit-toaccount');
+      var acc = accountsList.find(function (a) { return accSel && a.id === accSel.value; });
+      var toAcc = accountsList.find(function (a) { return toAccSel && a.id === toAccSel.value; });
+      var html = '';
+
+      if (type === 'ajuste' && acc && isFinite(amount)) {
+        var current = typeof acc.balance === 'number' ? acc.balance : 0;
+        var diff = Math.round((amount - current) * 100) / 100;
+        var isCredit = acc.accountType === 'credito';
+        if (Math.abs(diff) < 0.005) {
+          html = '⚖️ <b>' + acc.name + '</b> ya está en ' + kiaFormatCurrency(amount) + '. No se agregará ningún movimiento.';
+        } else {
+          var movementType = isCredit ? (diff > 0 ? 'gasto' : 'ingreso') : (diff > 0 ? 'ingreso' : 'gasto');
+          html = '⚖️ <b>' + acc.name + '</b>: ' + (isCredit ? 'deuda' : 'saldo') + ' de <b>' + kiaFormatCurrency(current) +
+            '</b> → <b>' + kiaFormatCurrency(amount) + '</b>.<br>En el historial de abajo se agregará un <b>' +
+            movementType + '</b> de ' + kiaFormatCurrency(Math.abs(diff)) + ' en ⚖️ Ajuste de saldo' +
+            (text ? ' con el concepto «' + text.replace(/</g, '&lt;') + '»' : '') + '.';
+        }
+        var amountLabel = document.getElementById('kia-mic-amount-label');
+        if (amountLabel) amountLabel.textContent = isCredit ? '¿Cuánto debes ahora?' : '¿Cuánto tienes ahora?';
+      } else if (type === 'transferencia' && acc && toAcc && isFinite(amount)) {
+        html = acc.id === toAcc.id
+          ? '⚠️ La cuenta de origen y la de destino no pueden ser la misma.'
+          : '🔀 Saldrán <b>' + kiaFormatCurrency(amount) + '</b> de <b>' + acc.name + '</b> y entrarán a <b>' + toAcc.name + '</b>' +
+            (toAcc.accountType === 'credito' ? ' como pago de tarjeta.' : '.');
+      } else if (type === 'nota_dinero' && isFinite(amount)) {
+        var subSel = document.getElementById('kia-mic-edit-subcategory');
+        var kind = subSel && subSel.value === 'ahorro' ? 'ahorro' : 'deuda';
+        html = (kind === 'ahorro' ? '🐷' : '💸') + ' Nota de <b>' + kind + '</b>' +
+          (text ? ' «' + text.replace(/</g, '&lt;') + '»' : '') + ' por <b>' + kiaFormatCurrency(amount) +
+          '</b>. En la notita podrás escribir +$ o −$ para mover el total.';
+      }
+
+      previewEl.innerHTML = html;
+      previewEl.style.display = html ? 'block' : 'none';
+    };
 
     // Se dispara cuando el usuario cambia el tipo desde el selector (p. ej. de
     // "Gasto" a "Pago de Tarjeta" si Kia no lo clasificó bien).
@@ -18551,7 +20482,7 @@
       if (!micPendingResult) return;
       var pending = micPendingResult;
 
-      if (pending.type === 'boveda' || pending.type === 'calendar_nav') {
+      if ((pending.type === 'boveda' || pending.type === 'calendar_nav' || pending.type === 'accion') && typeof pending.save === 'function') {
         micPendingResult = null;
         if (micOverlayEl) micOverlayEl.classList.remove('kia-mic-has-result');
         Promise.resolve(pending.save()).then(function (msg) {
@@ -18587,15 +20518,25 @@
       var toAccSel = document.getElementById('kia-mic-edit-toaccount');
       var dateEl = document.getElementById('kia-mic-edit-date');
       var timeEl = document.getElementById('kia-mic-edit-time');
-      var fields = {
+      var rawAmount = amountEl ? parseFloat(amountEl.value) : NaN;
+      if (KIA_AMOUNT_TYPES.indexOf(type) !== -1 && type !== 'diecast' && !isFinite(rawAmount)) {
+        if (amountEl) amountEl.focus();
+        speakMascotText(type === 'ajuste' ? 'Escribe cuánto debes o tienes ahora antes de guardar.' : 'Escribe el monto antes de guardar.');
+        return;
+      }
+      if (type === 'transferencia' && accSel && toAccSel && accSel.value && accSel.value === toAccSel.value) {
+        speakMascotText('La cuenta de origen y la de destino no pueden ser la misma.');
+        return;
+      }
+      var fields = Object.assign({}, pending.fields || {}, {
         text: text,
-        amount: amountEl ? parseFloat(amountEl.value) || 0 : 0,
+        amount: isFinite(rawAmount) ? rawAmount : 0,
         subcategoryName: subSel ? subSel.value : 'General',
         accountId: accSel ? accSel.value : '',
         toAccountId: toAccSel ? toAccSel.value : '',
         dateStr: dateEl ? dateEl.value : '',
         timeStr: timeEl ? timeEl.value : ''
-      };
+      });
 
       // Si se llegó aquí editando un elemento que YA existía (desde una consulta de
       // voz), se actualiza ese registro en vez de crear uno nuevo.
@@ -18939,6 +20880,10 @@
     function initMascot() {
       wolfEl = document.getElementById('mascot-wolf');
       spriteEl = document.getElementById('mascot-sprite');
+      depthEl = document.getElementById('mascot-depth');
+      stageEl = document.getElementById('mascot-stage');
+      turntableEl = document.getElementById('mascot-turntable');
+      trailLayerEl = document.getElementById('mascot-trail-layer');
       bubbleEl = document.getElementById('mascot-speech-bubble');
       weatherIntroEl = document.getElementById('kia-weather-intro');
       weatherIntroIconEl = document.getElementById('kia-weather-intro-icon');
@@ -18997,7 +20942,7 @@
       if (!wolfEl || !spriteEl) return;
 
       setSpriteBox(WOLF_GRID_W, WOLF_GRID_H);
-      spriteEl.innerHTML = buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid');
+      setSpriteHtml(buildWolfSvg(WOLF_FRAME_IDLE, WOLF_GRID_W, WOLF_GRID_H, 'mid'));
 
       var savedPos = null;
       try { savedPos = JSON.parse(localStorage.getItem(POS_KEY)); } catch (err) {}
@@ -19010,6 +20955,7 @@
       }
       wolfEl.style.left = posX + 'px';
       wolfEl.style.top = posY + 'px';
+      updateMascotDepth();
 
       /* ---------- Tocar para hablar / arrastrar para reubicar ---------- */
       wolfEl.addEventListener('pointerdown', function (e) {
@@ -19018,6 +20964,7 @@
         e.preventDefault();
         isDragging = true;
         dragMoved = false;
+        cancelMascotMove();
         clearTimeout(wanderTimer);
         clearTimeout(runStopTimer);
         clearTimeout(tailWagTimer);
@@ -19041,10 +20988,23 @@
           }
         }
         if (!dragMoved) return;
+        var prevX = posX, prevY = posY;
         posX = Math.max(4, Math.min(nx, window.innerWidth - 40));
         posY = Math.max(4, Math.min(ny, window.innerHeight - 60));
+        if (posX > prevX + 3) setFacing('right');
+        else if (posX < prevX - 3) setFacing('left');
+        var dragTilt = Math.max(-11, Math.min(11, (posX - prevX) * 0.55)) * (facing === 'left' ? -1 : 1);
+        wolfEl.style.setProperty('--mascot-tilt', dragTilt.toFixed(1) + 'deg');
+        wolfEl.style.setProperty('--mascot-hop', '-7px');
+        wolfEl.style.setProperty('--mascot-shadow-scale', '0.92');
         wolfEl.style.left = posX + 'px';
         wolfEl.style.top = posY + 'px';
+        updateMascotDepth();
+        var nowMs = Date.now();
+        if (nowMs - lastTrailAt > 130) {
+          lastTrailAt = nowMs;
+          spawnTrailStep();
+        }
       });
 
       function endMascotDrag(e) {
@@ -19052,7 +21012,10 @@
         isDragging = false;
         wolfEl.classList.remove('mascot-dragging');
         try { wolfEl.releasePointerCapture(e.pointerId); } catch (err) {}
+        wolfEl.style.setProperty('--mascot-tilt', '0deg');
         if (dragMoved) {
+          mascotLand();
+          spawnTrailStep();
           try { localStorage.setItem(POS_KEY, JSON.stringify({ x: posX, y: posY })); } catch (err) {}
         } else {
           e.stopPropagation();
@@ -19078,9 +21041,12 @@
       });
 
       window.addEventListener('resize', function () {
+        cancelMascotMove();
         posX = Math.min(posX, Math.max(16, window.innerWidth - 90));
         posY = Math.min(posY, Math.max(16, window.innerHeight - 100));
-        moveTo(posX, posY);
+        wolfEl.style.left = posX + 'px';
+        wolfEl.style.top = posY + 'px';
+        updateMascotDepth();
       });
 
       applyMascotVisibility();
@@ -19089,6 +21055,7 @@
       scheduleBlink();
       scheduleIdleGesture();
       scheduleTailWag();
+      scheduleMascotSpin();
 
       // La burbuja superior del clima permanece visible siempre, independientemente
       // de que Kia o su voz estén activadas. Se refresca automáticamente cada 30 min.
