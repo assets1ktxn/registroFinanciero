@@ -21285,8 +21285,9 @@
       padding: 30px 14px 42px;
       box-sizing: border-box; width: 100%; overflow: hidden;
       background:
-        radial-gradient(90% 70% at 50% 18%, rgba(250,255,0,.14), transparent 55%),
-        radial-gradient(80% 60% at 50% 105%, rgba(0,240,255,.22), transparent 60%);
+        radial-gradient(120% 90% at 50% 0%, rgba(255,214,150,.22), transparent 55%),
+        repeating-linear-gradient(93deg, rgba(0,0,0,.14) 0 2px, transparent 2px 46px),
+        linear-gradient(160deg, #8a5426, #6b3d18 45%, #4a2810);
       border-radius: 18px;
     }
     .chess3d-board {
@@ -21298,8 +21299,9 @@
       border-radius: 12px;
       padding: 12px;
       background:
-        linear-gradient(145deg, rgba(255,225,170,.35), transparent 35%),
-        linear-gradient(145deg, #9c6a33, #66401a 45%, #33200d);
+        linear-gradient(145deg, rgba(255,225,170,.28), transparent 35%),
+        repeating-linear-gradient(91deg, rgba(0,0,0,.12) 0 2px, transparent 2px 38px),
+        linear-gradient(145deg, #7d4c20, #5d3714 45%, #3c220c);
       box-shadow:
         0 38px 46px rgba(0,0,0,.7),
         0 14px 0 #201204,
@@ -21315,15 +21317,17 @@
     }
     .chess3d-light {
       background:
-        radial-gradient(120% 90% at 30% 20%, rgba(255,255,255,.75), transparent 55%),
-        linear-gradient(145deg, #fbf0d7, #ecd7ab 55%, #d3b67f);
-      box-shadow: inset 0 1px 2px rgba(255,255,255,.9), inset 0 -3px 5px rgba(120,85,30,.4);
+        radial-gradient(120% 90% at 30% 15%, rgba(255,255,255,.65), transparent 55%),
+        repeating-linear-gradient(88deg, rgba(160,125,70,.10) 0 3px, transparent 3px 22px),
+        linear-gradient(160deg, #f8eed2, #efdfba 55%, #e2cb9c);
+      box-shadow: inset 0 1px 2px rgba(255,255,255,.85), inset 0 -3px 5px rgba(120,85,30,.35);
     }
     .chess3d-dark {
       background:
-        radial-gradient(120% 90% at 30% 20%, rgba(255,214,150,.28), transparent 55%),
-        linear-gradient(145deg, #a9763d, #7a5124 55%, #4e3313);
-      box-shadow: inset 0 1px 2px rgba(255,220,170,.4), inset 0 -4px 7px rgba(0,0,0,.6);
+        radial-gradient(120% 90% at 30% 15%, rgba(120,220,200,.20), transparent 55%),
+        repeating-linear-gradient(88deg, rgba(0,0,0,.35) 0 4px, transparent 4px 18px),
+        linear-gradient(160deg, #14423c, #0b2e2a 55%, #061d1b);
+      box-shadow: inset 0 1px 2px rgba(160,255,235,.22), inset 0 -4px 7px rgba(0,0,0,.65);
     }
     .chess3d-selected { background: linear-gradient(145deg, #fff59d, #faff00 60%, #d4c400) !important; }
     .chess3d-check { background: linear-gradient(145deg, #ff8fb8, #ff007f 60%, #a30052) !important; }
@@ -21390,6 +21394,21 @@
     }
     .chess-captured .chess3d-svg { width: 24px; height: 22px; }
     .chess-captured-label { margin-right: 4px; white-space: nowrap; }
+    .chess3d-brackets { position: absolute; inset: 4%; z-index: 3; pointer-events: none; transform: translateZ(9px); }
+    .chess3d-brackets i { position: absolute; width: 26%; height: 26%; border: 3px solid #e8c96a; filter: drop-shadow(0 0 5px rgba(232,201,106,.9)); }
+    .chess3d-brackets i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 7px; }
+    .chess3d-brackets i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 7px; }
+    .chess3d-brackets i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 7px; }
+    .chess3d-brackets i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 7px; }
+    .chess3d-origin {
+      position: absolute; z-index: 3; pointer-events: none; transform: translateZ(9px);
+      color: #e8c96a; font-size: .62em; text-shadow: 0 0 8px rgba(232,201,106,.95);
+    }
+    .chess3d-flying {
+      position: fixed; z-index: 2147483100; pointer-events: none;
+      filter: drop-shadow(0 22px 16px rgba(0,0,0,.55));
+      will-change: transform, left, top;
+    }
     @media (prefers-reduced-motion: reduce) {
       .chess3d-board { transform: rotateX(24deg); }
       .chess3d-piece { transform: rotateX(-24deg) translateY(-10%); transition: none; }
@@ -21775,6 +21794,7 @@
         var piece = chess.board[r][c];
         var square = el('button', 'chess3d-square ' + ((r + c) % 2 === 0 ? 'chess3d-light' : 'chess3d-dark'));
         square.type = 'button';
+        square.dataset.r = r; square.dataset.c = c;
         if (chess.selected && chess.selected[0] === r && chess.selected[1] === c) square.className += ' chess3d-selected';
         else if (kingPos && kingPos[0] === r && kingPos[1] === c) square.className += ' chess3d-check';
         if (piece) {
@@ -21785,9 +21805,12 @@
         if (chess.lastMove &&
             ((chess.lastMove.from[0] === r && chess.lastMove.from[1] === c) ||
              (chess.lastMove.to[0] === r && chess.lastMove.to[1] === c))) {
-          square.className += ' chess3d-lastmove';
           if (chess.lastMove.to[0] === r && chess.lastMove.to[1] === c) {
-            square.appendChild(el('span', 'chess3d-lastdot'));
+            var brackets = el('span', 'chess3d-brackets');
+            brackets.innerHTML = '<i></i><i></i><i></i><i></i>';
+            square.appendChild(brackets);
+          } else {
+            square.appendChild(el('span', 'chess3d-origin', '✦'));
           }
         }
         if (legalTargets[r + ',' + c]) {
@@ -21867,7 +21890,45 @@
         chessSave(); renderChess();
       }));
     }
+    var chessAnimating = false;
     function chessDoMove(move) {
+      // Animación 3D: la pieza vuela de su casilla a la destino antes de aplicar.
+      var fromSquare = boardEl.querySelector('[data-r="' + move.from[0] + '"][data-c="' + move.from[1] + '"]');
+      var toSquare = boardEl.querySelector('[data-r="' + move.to[0] + '"][data-c="' + move.to[1] + '"]');
+      var pieceEl = fromSquare ? fromSquare.querySelector('.chess3d-piece') : null;
+      if (fromSquare && toSquare && pieceEl && !chessAnimating &&
+          !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        chessAnimating = true;
+        var fromRect = pieceEl.getBoundingClientRect();
+        var toRect = toSquare.getBoundingClientRect();
+        var flying = pieceEl.cloneNode(true);
+        flying.className = 'chess3d-flying';
+        flying.style.left = fromRect.left + 'px';
+        flying.style.top = fromRect.top + 'px';
+        flying.style.width = fromRect.width + 'px';
+        flying.style.height = fromRect.height + 'px';
+        document.body.appendChild(flying);
+        pieceEl.style.visibility = 'hidden';
+        var dx = (toRect.left + toRect.width / 2) - (fromRect.left + fromRect.width / 2);
+        var dy = (toRect.top + toRect.height / 2) - (fromRect.top + fromRect.height / 2);
+        var lift = Math.max(34, Math.abs(dy) * 0.45);
+        var animation = flying.animate([
+          { transform: 'translate(0,0) scale(1)' },
+          { transform: 'translate(' + (dx / 2) + 'px,' + (dy / 2 - lift) + 'px) scale(1.22)', offset: 0.5 },
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)' }
+        ], { duration: 560, easing: 'cubic-bezier(.45,.05,.25,1)' });
+        var finish = function () {
+          flying.remove();
+          chessAnimating = false;
+          chessApplyMove(move);
+        };
+        if (animation && animation.finished) animation.finished.then(finish).catch(finish);
+        else setTimeout(finish, 580);
+        return;
+      }
+      chessApplyMove(move);
+    }
+    function chessApplyMove(move) {
       chess.history.push(cloneState(chess));
       var difficulty = chess.difficulty, flipped = chess.flipped, history = chess.history;
       var mode = chess.mode, autoFlip = chess.autoFlip;
@@ -21882,7 +21943,7 @@
       renderChess();
     }
     function chessTap(r, c) {
-      if (chess.over) return;
+      if (chess.over || chessAnimating) return;
       if (chess.mode === 'ai' && chess.turn !== 'w') return;
       var target = null;
       chess.legal.forEach(function (m) { if (m.to[0] === r && m.to[1] === c) target = m; });
@@ -21893,7 +21954,7 @@
             if (current !== 'ajedrez' || chess.turn !== 'b' || chess.over) return;
             var ai = chessAiMove();
             if (ai) chessDoMove(ai);
-          }, 350);
+          }, 1000);
         }
         return;
       }
