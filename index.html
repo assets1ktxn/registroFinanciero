@@ -21344,6 +21344,26 @@
       box-shadow: 0 0 16px rgba(57,255,20,.8), inset 0 0 12px rgba(57,255,20,.45);
       transform: translateZ(8px); pointer-events: none;
     }
+    .chess3d-svg { width: 92%; height: 92%; display: block; overflow: visible; }
+    .chess3d-lastmove { box-shadow: inset 0 0 0 4px rgba(250,255,0,.95), inset 0 0 22px rgba(250,255,0,.75) !important; }
+    .chess3d-lastdot {
+      position: absolute; width: 34%; height: 34%; border-radius: 999px; z-index: 3;
+      background: radial-gradient(circle at 35% 30%, #fffde7, #faff00 60%, #d4c400);
+      border: 3px solid rgba(90,70,0,.65);
+      box-shadow: 0 0 18px rgba(250,255,0,.95), 0 5px 10px rgba(0,0,0,.5);
+      transform: translateZ(10px); pointer-events: none;
+      animation: chessLastPulse 1s ease-in-out infinite alternate;
+    }
+    @keyframes chessLastPulse { from { scale: .88; } to { scale: 1.08; } }
+    .chess-captured {
+      display: flex; align-items: center; gap: 2px; min-height: 30px;
+      padding: 2px 8px; border-radius: 999px;
+      background: linear-gradient(90deg, rgba(255,255,255,.08), rgba(255,255,255,.02));
+      border: 1px solid rgba(255,255,255,.1);
+      font-size: 12px; font-weight: 800; color: #cbd5e1;
+    }
+    .chess-captured .chess3d-svg { width: 24px; height: 22px; }
+    .chess-captured-label { margin-right: 4px; white-space: nowrap; }
     @media (prefers-reduced-motion: reduce) {
       .chess3d-board { transform: rotateX(24deg); }
       .chess3d-piece { transform: rotateX(-24deg) translateY(-10%); transition: none; }
@@ -21410,7 +21430,7 @@
       }
       return { board: board, turn: 'w', castling: { wK: 1, wQ: 1, bK: 1, bQ: 1 },
                enPassant: null, halfmove: 0, selected: null, legal: [], over: false,
-               history: [], difficulty: 2, flipped: false, mode: 'ai', autoFlip: false };
+               history: [], difficulty: 2, flipped: false, mode: 'ai', autoFlip: false, lastMove: null };
     }
     function inside(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
     function opponent(color) { return color === 'w' ? 'b' : 'w'; }
@@ -21516,7 +21536,8 @@
         turn: state.turn,
         castling: { wK: state.castling.wK, wQ: state.castling.wQ, bK: state.castling.bK, bQ: state.castling.bQ },
         enPassant: state.enPassant ? state.enPassant.slice() : null,
-        halfmove: state.halfmove
+        halfmove: state.halfmove,
+        lastMove: state.lastMove ? { from: state.lastMove.from.slice(), to: state.lastMove.to.slice() } : null
       };
     }
     function applyMove(state, move) {
@@ -21633,7 +21654,7 @@
           board: chess.board, turn: chess.turn, castling: chess.castling,
           enPassant: chess.enPassant, halfmove: chess.halfmove,
           difficulty: chess.difficulty, flipped: chess.flipped, over: chess.over,
-          mode: chess.mode, autoFlip: chess.autoFlip
+          mode: chess.mode, autoFlip: chess.autoFlip, lastMove: chess.lastMove
         }));
       } catch (e) {}
     }
@@ -21649,6 +21670,7 @@
           state.flipped = !!saved.flipped; state.over = !!saved.over;
           state.mode = saved.mode === 'local' ? 'local' : 'ai';
           state.autoFlip = !!saved.autoFlip;
+          state.lastMove = saved.lastMove || null;
           return state;
         }
       } catch (e) {}
@@ -21673,6 +21695,47 @@
       if (chess.turn === 'w') return check ? '⚠️ ¡Jaque! Te toca mover' : '♟ Tu turno (blancas)';
       return check ? '⚠️ ¡Jaque a la computadora!' : '🤖 Pensando…';
     }
+    function chessPieceSvg(type, color) {
+      var fill = color === 'w' ? 'url(#chessWhiteGrad)' : 'url(#chessBlackGrad)';
+      var stroke = color === 'w' ? '#8b93a7' : '#05070d';
+      var detail = color === 'w' ? '#9aa3b8' : '#5b6b8c';
+      var shapes = {
+        p: '<circle cx="50" cy="30" r="15"/><path d="M38 48 Q50 40 62 48 L66 72 L34 72 Z"/><rect x="28" y="72" width="44" height="10" rx="4"/>',
+        r: '<path d="M30 22 h12 v10 h8 V22 h12 v10 h8 V22 h0 v24 H30 Z" transform="translate(-5 0)"/><path d="M36 46 h28 l4 26 H32 Z"/><rect x="27" y="72" width="46" height="10" rx="4"/>',
+        n: '<path d="M62 82 L62 58 Q62 46 52 40 L40 24 Q38 16 46 14 L58 22 Q72 30 72 46 L72 82 Z"/><path d="M40 24 L28 44 Q26 52 34 54 L50 56 L52 40 Z"/><circle cx="52" cy="30" r="3.5" fill="' + detail + '" stroke="none"/><rect x="27" y="72" width="46" height="10" rx="4" transform="translate(0 10)"/>',
+        b: '<path d="M50 12 Q68 34 66 52 Q64 66 50 68 Q36 66 34 52 Q32 34 50 12 Z"/><path d="M42 38 L58 54 M58 38 L42 54" stroke="' + detail + '" stroke-width="5" fill="none"/><circle cx="50" cy="12" r="6"/><rect x="28" y="72" width="44" height="10" rx="4"/>',
+        q: '<path d="M24 30 L36 52 L46 26 L56 52 L68 26 L76 52 L82 30 L78 68 L28 68 Z" transform="translate(-3 0)"/><circle cx="21" cy="26" r="6"/><circle cx="43" cy="20" r="6"/><circle cx="65" cy="20" r="6"/><circle cx="79" cy="26" r="6"/><rect x="26" y="70" width="48" height="11" rx="4"/>',
+        k: '<path d="M50 8 v16 M42 16 h16" stroke="' + stroke + '" stroke-width="7" fill="none"/><path d="M28 68 Q26 38 50 30 Q74 38 72 68 Z"/><path d="M36 52 Q50 44 64 52" stroke="' + detail + '" stroke-width="5" fill="none"/><rect x="26" y="70" width="48" height="11" rx="4"/>'
+      };
+      return '<svg viewBox="0 0 100 92" class="chess3d-svg" aria-hidden="true">' +
+        '<defs>' +
+        '<linearGradient id="chessWhiteGrad" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#eef1f7"/><stop offset="1" stop-color="#aeb8cc"/></linearGradient>' +
+        '<linearGradient id="chessBlackGrad" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#5b6b8c"/><stop offset=".45" stop-color="#232f47"/><stop offset="1" stop-color="#070b16"/></linearGradient>' +
+        '</defs>' +
+        '<g fill="' + fill + '" stroke="' + stroke + '" stroke-width="3" stroke-linejoin="round">' +
+        shapes[type] + '</g>' +
+        '<ellipse cx="38" cy="30" rx="10" ry="20" fill="rgba(255,255,255,.35)" transform="rotate(-18 38 30)"/>' +
+        '</svg>';
+    }
+    function chessCaptured() {
+      var initial = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+      var counts = { w: {}, b: {} };
+      chess.board.forEach(function (row) {
+        row.forEach(function (piece) {
+          if (piece && piece.t !== 'k') counts[piece.c][piece.t] = (counts[piece.c][piece.t] || 0) + 1;
+        });
+      });
+      var capturedByWhite = [], capturedByBlack = [];
+      ['q', 'r', 'b', 'n', 'p'].forEach(function (type) {
+        var missingBlack = initial[type] - (counts.b[type] || 0);
+        var missingWhite = initial[type] - (counts.w[type] || 0);
+        for (var i = 0; i < missingBlack; i++) capturedByWhite.push(type);
+        for (var j = 0; j < missingWhite; j++) capturedByBlack.push(type);
+      });
+      return { byWhite: capturedByWhite, byBlack: capturedByBlack };
+    }
     function renderChess() {
       clearBoard();
       var scene = el('div', 'chess3d-scene');
@@ -21689,7 +21752,17 @@
         if (chess.selected && chess.selected[0] === r && chess.selected[1] === c) square.className += ' chess3d-selected';
         else if (kingPos && kingPos[0] === r && kingPos[1] === c) square.className += ' chess3d-check';
         if (piece) {
-          square.appendChild(el('span', 'chess3d-piece ' + (piece.c === 'w' ? 'chess3d-white' : 'chess3d-black'), CHESS_GLYPH[piece.t]));
+          var holder = el('span', 'chess3d-piece');
+          holder.innerHTML = chessPieceSvg(piece.t, piece.c);
+          square.appendChild(holder);
+        }
+        if (chess.lastMove &&
+            ((chess.lastMove.from[0] === r && chess.lastMove.from[1] === c) ||
+             (chess.lastMove.to[0] === r && chess.lastMove.to[1] === c))) {
+          square.className += ' chess3d-lastmove';
+          if (chess.lastMove.to[0] === r && chess.lastMove.to[1] === c) {
+            square.appendChild(el('span', 'chess3d-lastdot'));
+          }
         }
         if (legalTargets[r + ',' + c]) {
           square.appendChild(el('span', piece ? 'chess3d-capture' : 'chess3d-dot'));
@@ -21700,7 +21773,21 @@
         grid.appendChild(square);
       }
       scene.appendChild(grid);
+      var captured = chessCaptured();
+      function capturedRow(label, pieces, color) {
+        var row = el('div', 'chess-captured');
+        row.appendChild(el('span', 'chess-captured-label', label));
+        if (!pieces.length) row.appendChild(el('span', '', '—'));
+        pieces.forEach(function (type) {
+          var holder = el('span');
+          holder.innerHTML = chessPieceSvg(type, color);
+          row.appendChild(holder);
+        });
+        return row;
+      }
+      boardEl.appendChild(capturedRow('⚫ Capturó el negro:', captured.byBlack, 'w'));
       boardEl.appendChild(scene);
+      boardEl.appendChild(capturedRow('⚪ Capturó el blanco:', captured.byWhite, 'b'));
       setStatus(chessStatus());
       setScore(chess.mode === 'local'
         ? '1 vs 1 en este dispositivo: cada quien mueve sus piezas · coronación automática a dama'
@@ -21764,6 +21851,7 @@
       chess.mode = mode; chess.autoFlip = autoFlip;
       chess.flipped = (mode === 'local' && autoFlip) ? chess.turn === 'b' : flipped;
       chess.selected = null; chess.legal = []; chess.over = false;
+      chess.lastMove = { from: move.from.slice(), to: move.to.slice() };
       chessSave();
       renderChess();
     }
