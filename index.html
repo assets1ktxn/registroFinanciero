@@ -22355,18 +22355,22 @@
         glContainer.style.position = 'relative';
         boardEl.appendChild(glContainer);
         var tiltBox = el('div');
-        tiltBox.style.cssText = 'position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:15;display:flex;flex-direction:column;gap:8px;';
-        [['▲', 1, 'Ver más desde arriba'], ['▼', -1, 'Ver más de frente']].forEach(function (opt) {
-          var tiltBtn = el('button', '', opt[0]);
-          tiltBtn.type = 'button';
-          tiltBtn.title = opt[2];
-          tiltBtn.style.cssText = 'width:42px;height:42px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(10,6,24,.72);color:#fff;font-size:16px;font-weight:900;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.5);';
-          tiltBtn.addEventListener('click', function () {
-            window.__chessCamTilt = Math.max(-3, Math.min(3, (window.__chessCamTilt || 0) + opt[1]));
-            updateChessGL();
-          });
-          tiltBox.appendChild(tiltBtn);
+        tiltBox.style.cssText = 'position:absolute;right:10px;top:10px;z-index:15;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 6px;border-radius:999px;background:rgba(10,6,24,.62);border:1px solid rgba(255,255,255,.28);box-shadow:0 8px 20px rgba(0,0,0,.45);';
+        tiltBox.title = 'Vista del tablero';
+        var tiltLabel = el('span', '', '👁');
+        tiltLabel.style.cssText = 'font-size:13px;line-height:1;';
+        tiltBox.appendChild(tiltLabel);
+        var tiltLever = document.createElement('input');
+        tiltLever.type = 'range';
+        tiltLever.min = '-3'; tiltLever.max = '3'; tiltLever.step = '0.25';
+        tiltLever.value = String(window.__chessCamTilt || 0);
+        tiltLever.title = 'Palanca de vista: arriba más cenital, abajo más de frente';
+        tiltLever.style.cssText = 'writing-mode:vertical-lr;direction:rtl;width:22px;height:92px;accent-color:#ff007f;cursor:pointer;';
+        tiltLever.addEventListener('input', function () {
+          window.__chessCamTilt = parseFloat(tiltLever.value) || 0;
+          updateChessGL();
         });
+        tiltBox.appendChild(tiltLever);
         glContainer.appendChild(tiltBox);
         var winnerText = chessWinnerText();
         if (winnerText) {
