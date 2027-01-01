@@ -22376,10 +22376,19 @@
         tiltLever.value = String(window.__chessCamTilt || 0);
         tiltLever.title = 'Palanca de vista: arriba más cenital, abajo más de frente';
         tiltLever.style.cssText = 'writing-mode:vertical-lr;direction:rtl;width:22px;height:92px;accent-color:#ff007f;cursor:pointer;';
-        tiltLever.addEventListener('input', function () {
+        function applyTilt() {
           window.__chessCamTilt = parseFloat(tiltLever.value) || 0;
-          updateChessGL();
-        });
+          if (chessGL && chessGL.camera) {
+            var side = chess.flipped ? -1 : 1;
+            chessGL.camera.position.set(0, 9.7 + window.__chessCamTilt,
+              (10.4 - window.__chessCamTilt * 0.55) * side);
+            chessGL.camera.lookAt(0, 0, 0.4 * side);
+            chessGL.renderer.render(chessGL.scene, chessGL.camera);
+          }
+        }
+        tiltLever.addEventListener('input', applyTilt);
+        tiltLever.addEventListener('change', applyTilt);
+        tiltLever.addEventListener('pointermove', applyTilt);
         tiltBox.appendChild(tiltLever);
         if (window.__chessLeverHidden) tiltLever.style.display = 'none';
         tiltLabel.addEventListener('click', function () {
