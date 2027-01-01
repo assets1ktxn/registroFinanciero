@@ -4058,7 +4058,21 @@
                 <button type="button" class="games-page-close" title="Cerrar juegos" onclick="window.closeGamesPage()">✕ Cerrar</button>
               </div>
             </div>
-            <iframe id="games-frame" title="Minijuegos" style="width:100%;height:calc(100dvh - 130px);min-height:560px;border:0;border-radius:18px;display:block;background:#07030f;"></iframe>
+            <div id="games-frame-wrap" style="position:relative;">
+              <button type="button" id="games-frame-exit" onclick="window.toggleGamesFullscreen()" style="display:none;position:absolute;top:10px;right:10px;z-index:5;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(10,6,24,.72);color:#fff;font-weight:700;cursor:pointer;">✕ Salir</button>
+              <iframe id="games-frame" title="Minijuegos" allowfullscreen style="width:100%;height:calc(100dvh - 130px);min-height:560px;border:0;border-radius:18px;display:block;background:#07030f;"></iframe>
+            </div>
+            <style>
+              #games-frame-wrap.games-fake-fullscreen{position:fixed!important;inset:0;z-index:9999;background:#07030f;}
+              #games-frame-wrap.games-fake-fullscreen #games-frame{height:100dvh!important;border-radius:0;}
+              #games-frame-wrap.games-fake-fullscreen #games-frame-exit{display:block!important;}
+              #games-frame-wrap:fullscreen{background:#07030f;}
+              #games-frame-wrap:fullscreen #games-frame{height:100%!important;border-radius:0;}
+              #games-frame-wrap:fullscreen #games-frame-exit{display:block!important;}
+              #games-frame-wrap:-webkit-full-screen{background:#07030f;}
+              #games-frame-wrap:-webkit-full-screen #games-frame{height:100%!important;border-radius:0;}
+              #games-frame-wrap:-webkit-full-screen #games-frame-exit{display:block!important;}
+            </style>
             <div id="games-play-area" class="rounded-2xl p-3 border border-gray-800/80 bg-gray-950/40" style="display:none;">
               <button type="button" id="games-exit-fullscreen" title="Salir de pantalla completa" onclick="window.toggleGamesFullscreen()">✕ Salir</button>
               <div id="games-tabs" class="flex flex-wrap gap-1.5 mb-3"></div>
@@ -23399,16 +23413,20 @@
     window.closeGamesPage = function () {
       var page = document.getElementById('games-page');
       if (!page) return;
-      var area = document.getElementById('games-play-area');
+      var area = document.getElementById('games-frame-wrap');
       if (document.fullscreenElement) document.exitFullscreen();
       if (area) area.classList.remove('games-fake-fullscreen');
       page.classList.add('hidden');
       document.body.style.overflow = '';
     };
     window.toggleGamesFullscreen = function () {
-      var area = document.getElementById('games-play-area');
+      var area = document.getElementById('games-frame-wrap');
       if (!area) return;
-      if (document.fullscreenElement) { document.exitFullscreen(); return; }
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        return;
+      }
       if (area.classList.contains('games-fake-fullscreen')) {
         area.classList.remove('games-fake-fullscreen');
         document.body.style.overflow = '';
@@ -23424,12 +23442,18 @@
         });
         return;
       }
-      if (area.requestFullscreen) {
-        var promise = area.requestFullscreen();
-        if (promise && promise.catch) promise.catch(function () {
+      var request = area.requestFullscreen || area.webkitRequestFullscreen;
+      if (request) {
+        try {
+          var promise = request.call(area);
+          if (promise && promise.catch) promise.catch(function () {
+            area.classList.add('games-fake-fullscreen');
+            document.body.style.overflow = 'hidden';
+          });
+        } catch (e) {
           area.classList.add('games-fake-fullscreen');
           document.body.style.overflow = 'hidden';
-        });
+        }
       } else {
         area.classList.add('games-fake-fullscreen');
         document.body.style.overflow = 'hidden';
@@ -23437,14 +23461,14 @@
     };
     document.addEventListener('fullscreenchange', function () {
       if (!document.fullscreenElement) {
-        var area = document.getElementById('games-play-area');
+        var area = document.getElementById('games-frame-wrap');
         if (area) area.classList.remove('games-fake-fullscreen');
         document.body.style.overflow = '';
       }
     });
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') {
-        var area = document.getElementById('games-play-area');
+        var area = document.getElementById('games-frame-wrap');
         if (area && area.classList.contains('games-fake-fullscreen')) {
           area.classList.remove('games-fake-fullscreen');
           document.body.style.overflow = '';
