@@ -22198,7 +22198,6 @@
       resize();
       (function loop() {
         requestAnimationFrame(loop);
-        if (!document.body.contains(container)) return;
         if (chessGL.animating) {
           var a = chessGL.animating;
           var t = Math.min(1, (performance.now() - a.start) / a.duration);
@@ -22213,7 +22212,9 @@
             if (done) done();
           }
         }
-        renderer.render(scene, camera);
+        if (chessGL.container && document.body.contains(chessGL.container)) {
+          renderer.render(scene, camera);
+        }
       })();
       return chessGL;
     }
@@ -22562,14 +22563,20 @@
           chessAnimating = true;
           var fromPos = chessSquarePos(move.from[0], move.from[1]);
           var toPos = chessSquarePos(move.to[0], move.to[1]);
+          var finished = false;
+          var finishMove = function () {
+            if (finished) return;
+            finished = true;
+            chessAnimating = false;
+            chessGL.animating = null;
+            chessApplyMove(move);
+          };
           chessGL.animating = {
             mesh: mesh, from: fromPos, to: toPos,
             start: performance.now(), duration: 620,
-            done: function () {
-              chessAnimating = false;
-              chessApplyMove(move);
-            }
+            done: finishMove
           };
+          setTimeout(finishMove, 1000);
           return;
         }
       }
@@ -23301,6 +23308,8 @@
       if (!page) return;
       page.classList.remove('hidden');
       document.body.style.overflow = 'hidden';
+      chessAnimating = false;
+      if (chessGL) chessGL.animating = null;
       if (chessGL && chessGL.resize) setTimeout(chessGL.resize, 60);
       if (current === 'ajedrez') renderChess();
     };
