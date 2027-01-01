@@ -21219,10 +21219,43 @@
       backdrop-filter: blur(22px) saturate(1.3);
       -webkit-backdrop-filter: blur(22px) saturate(1.3);
     }
+    .chess-winner-banner {
+      position: absolute; inset: 0; z-index: 20; display: flex;
+      flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      background: rgba(8, 4, 20, .62); backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px); border-radius: 14px; text-align: center; padding: 20px;
+    }
+    .chess-winner-title {
+      font-size: clamp(26px, 6vw, 44px); font-weight: 900; color: #fff;
+      text-shadow: 0 0 24px rgba(250,255,0,.75), 0 4px 14px rgba(0,0,0,.8);
+    }
+    .chess-winner-sub { color: #e9e4ff; font-size: 15px; font-weight: 700; }
+    .chess-winner-btn {
+      padding: 12px 28px; border-radius: 999px; border: 0; cursor: pointer;
+      background: linear-gradient(90deg, #ff007f, #7b2ff7); color: #fff;
+      font-size: 16px; font-weight: 900; box-shadow: 0 12px 30px rgba(255,0,127,.45);
+    }
     #games-play-area:fullscreen #games-tabs,
     #games-play-area.games-fake-fullscreen #games-tabs,
     #games-play-area:fullscreen #games-score,
     #games-play-area.games-fake-fullscreen #games-score { display: none !important; }
+    #games-play-area:fullscreen, #games-play-area.games-fake-fullscreen {
+      display: flex !important; flex-direction: column; align-items: center;
+      justify-content: center; gap: 8px; padding: 12px !important;
+    }
+    #games-play-area:fullscreen #games-board,
+    #games-play-area.games-fake-fullscreen #games-board {
+      max-width: min(97vw, calc((100vh - 118px) * 1.12), 980px) !important;
+      width: 100%;
+    }
+    #games-play-area:fullscreen .chess-captured,
+    #games-play-area.games-fake-fullscreen .chess-captured { display: none !important; }
+    #games-play-area:fullscreen #games-status,
+    #games-play-area.games-fake-fullscreen #games-status {
+      font-size: 18px !important; margin: 0 !important;
+    }
+    #games-play-area:fullscreen #games-controls,
+    #games-play-area.games-fake-fullscreen #games-controls { margin-top: 2px !important; }
     #games-tabs { justify-content: center; }
     #games-tabs button, #games-controls button {
       border-radius: 999px !important;
@@ -22164,6 +22197,19 @@
           chessGL.marksGroup.add(dot);
         }
       }
+      var captured3d = chessCaptured();
+      function layCaptured(pieces, color, zSide) {
+        pieces.forEach(function (type, index) {
+          var mesh = chessPieceMesh(type, color);
+          mesh.scale.setScalar(0.72);
+          mesh.rotation.z = Math.PI / 2;
+          mesh.rotation.y = (index % 3) * 0.5;
+          mesh.position.set(-3.6 + (index % 8) * 1.02, 0.02, zSide * (5.75 + Math.floor(index / 8) * 0.95));
+          chessGL.piecesGroup.add(mesh);
+        });
+      }
+      layCaptured(captured3d.byWhite, 'b', chess.flipped ? -1 : 1);
+      layCaptured(captured3d.byBlack, 'w', chess.flipped ? 1 : -1);
       if (chess.lastMove) {
         marker(chess.lastMove.from[0], chess.lastMove.from[1], 0xe8c96a, false);
         marker(chess.lastMove.to[0], chess.lastMove.to[1], 0xe8c96a, true);
@@ -22176,6 +22222,30 @@
         var king = findKing(chess, chess.turn);
         if (king) marker(king[0], king[1], 0xff007f, true);
       }
+    }
+    function chessWinnerText() {
+      var moves = legalMoves(chess, chess.turn);
+      var check = inCheck(chess, chess.turn);
+      var base = { difficulty: chess.difficulty, mode: chess.mode };
+      if (!moves.length && check) {
+        if (chess.mode === 'local') {
+          base.title = chess.turn === 'w' ? '♚ ¡Ganaron las negras!' : '🏆 ¡Ganaron las blancas!';
+          base.sub = 'Jaque mate';
+        } else if (chess.turn === 'w') {
+          base.title = '♚ Ganó la computadora';
+          base.sub = 'Jaque mate · la revancha te espera';
+        } else {
+          base.title = '🏆 ¡Ganaste!';
+          base.sub = 'Jaque mate a la computadora';
+        }
+        return base;
+      }
+      if (!moves.length || chess.halfmove >= 100) {
+        base.title = '🤝 Tablas';
+        base.sub = !moves.length ? 'Rey ahogado' : '50 jugadas sin captura';
+        return base;
+      }
+      return null;
     }
     function renderChess() {
       clearBoard();
@@ -22192,11 +22262,27 @@
           });
           return row;
         }
-        boardEl.appendChild(capturedRowGL('⚫ Capturó el negro:', capturedGL.byBlack, 'w'));
         var glContainer = el('div');
         glContainer.style.cssText = 'width:100%;aspect-ratio:1/0.92;max-height:72vh;border-radius:14px;overflow:hidden;box-shadow:0 24px 50px rgba(0,0,0,.6);';
+        glContainer.style.position = 'relative';
         boardEl.appendChild(glContainer);
-        boardEl.appendChild(capturedRowGL('⚪ Capturó el blanco:', capturedGL.byWhite, 'b'));
+        var winnerText = chessWinnerText();
+        if (winnerText) {
+          var banner = el('div', 'chess-winner-banner');
+          banner.appendChild(el('div', 'chess-winner-title', winnerText.title));
+          banner.appendChild(el('div', 'chess-winner-sub', winnerText.sub));
+          var againBtn = el('button', 'chess-winner-btn', '✨ Nueva partida');
+          againBtn.type = 'button';
+          againBtn.addEventListener('click', function () {
+            chess = chessInitial();
+            chess.difficulty = winnerText.difficulty;
+            chess.mode = winnerText.mode;
+            chessSave();
+            renderChess();
+          });
+          banner.appendChild(againBtn);
+          glContainer.appendChild(banner);
+        }
         try {
           initChessGL(glContainer);
           updateChessGL();
