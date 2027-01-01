@@ -22220,7 +22220,8 @@
     function updateChessGL() {
       if (!chessGL) return;
       var side = chess.flipped ? -1 : 1;
-      chessGL.camera.position.set(0, 9.7 + (window.__chessCamTilt || 0), (10.4 - (window.__chessCamTilt || 0) * 0.55) * side);
+      var tilt = window.__chessCamTilt || 0;
+      chessGL.camera.position.set(0, tilt >= 3 ? 16.5 : 9.7 + tilt * 1.6, (tilt >= 3 ? 0.01 : 10.4 - tilt * 2.6) * side);
       chessGL.camera.lookAt(0, 0, 0.4 * side);
       chessGL.resize();
       while (chessGL.piecesGroup.children.length) {
@@ -22380,8 +22381,9 @@
           window.__chessCamTilt = parseFloat(tiltLever.value) || 0;
           if (chessGL && chessGL.camera) {
             var side = chess.flipped ? -1 : 1;
-            chessGL.camera.position.set(0, 9.7 + window.__chessCamTilt,
-              (10.4 - window.__chessCamTilt * 0.55) * side);
+            var t = window.__chessCamTilt;
+            chessGL.camera.position.set(0, t >= 3 ? 16.5 : 9.7 + t * 1.6,
+              (t >= 3 ? 0.01 : 10.4 - t * 2.6) * side);
             chessGL.camera.lookAt(0, 0, 0.4 * side);
             chessGL.renderer.render(chessGL.scene, chessGL.camera);
           }
