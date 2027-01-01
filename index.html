@@ -13,12 +13,46 @@
        en la pantalla de inicio, requisito de iOS/Safari para que funcionen
        las notificaciones push, y también mejora la confiabilidad en Android. -->
   <link rel="manifest" href="./manifest.json">
+  <script>
+    (function () {
+      function logError(kind, message, detail) {
+        try {
+          var key = 'cuentas_error_log';
+          var list = JSON.parse(localStorage.getItem(key) || '[]');
+          list.unshift({ at: new Date().toISOString(), kind: kind,
+            message: String(message || '').slice(0, 300),
+            detail: String(detail || '').slice(0, 500),
+            ua: navigator.userAgent.slice(0, 120) });
+          localStorage.setItem(key, JSON.stringify(list.slice(0, 50)));
+        } catch (e) {}
+      }
+      window.addEventListener('error', function (e) {
+        logError('error', e.message, (e.filename || '') + ':' + (e.lineno || ''));
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        logError('promesa', e.reason && e.reason.message ? e.reason.message : e.reason, '');
+      });
+      window.showErrorLog = function () {
+        var list = [];
+        try { list = JSON.parse(localStorage.getItem('cuentas_error_log') || '[]'); } catch (e) {}
+        var text = list.length
+          ? list.map(function (item) { return item.at + ' [' + item.kind + '] ' + item.message + ' ' + item.detail; }).join('\n')
+          : 'Sin errores registrados en este dispositivo.';
+        if (navigator.clipboard) navigator.clipboard.writeText(text).catch(function () {});
+        alert('Registro de errores (copiado al portapapeles):\n\n' + text.slice(0, 1500));
+      };
+      window.clearErrorLog = function () {
+        try { localStorage.removeItem('cuentas_error_log'); } catch (e) {}
+        alert('Registro de errores borrado.');
+      };
+    })();
+  </script>
   <meta name="theme-color" content="#0b0d14">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cuentas">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
   
   <!-- Tailwind CSS para el diseño -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -4044,7 +4078,7 @@
                     <i data-lucide="trash-2" class="w-4.5 h-4.5"></i>
                   </div>
                   <div>
-                    <h3 class="text-lg font-bold text-white leading-tight">Papelera de Notas</h3>
+                    <h3 class="text-lg font-bold text-white leading-tight">Papelera</h3>
                     <span class="text-xs text-gray-500">Se eliminan definitivamente a los 3 meses</span>
                   </div>
                 </div>
@@ -5058,6 +5092,9 @@
         </button>
         <button onclick="openHoverImagesModal()" class="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-gray-300 hover:text-white hover:bg-[#7000ff]/10 rounded-xl transition-colors">
           <i data-lucide="image" class="w-5 h-5 text-[#7000ff]"></i> Imágenes Flotantes
+        </button>
+        <button onclick="window.showErrorLog()" class="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-gray-300 hover:text-white hover:bg-[#faff00]/10 rounded-xl transition-colors">
+          <i data-lucide="bug" class="w-5 h-5 text-[#faff00]"></i> Registro de errores
         </button>
       </div>
 
@@ -6135,6 +6172,7 @@
 
     // ESTADO GLOBAL
     let movements = [];
+    let trashedMovements = [];
     let accounts = [];
     let customSubcategories = [];
     let scheduledNotifications = [];
@@ -6498,10 +6536,12 @@
       const qMovements = query(collection(db, 'artifacts', APP_ID, 'public', 'data', 'movements'));
       onSnapshot(qMovements, (snapshot) => {
         trackSnapshotPending('movements', snapshot);
-        movements = snapshot.docs.map(doc => ({
+        const allMovements = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
         }));
+        movements = allMovements.filter(m => !m.deletedAt);
+        trashedMovements = allMovements.filter(m => !!m.deletedAt);
         movements.sort((a, b) => new Date(b.date) - new Date(a.date));
         renderApp();
       }, (error) => console.error("Error cargando movimientos:", error));
@@ -11139,12 +11179,13 @@
 
     window.deleteMovement = function(id) {
       showConfirm(
-        "¿Eliminar registro?",
-        "Esta acción eliminará el registro de forma permanente de tu historial financiero. No se puede deshacer.",
+        "¿Mover a la papelera?",
+        "El registro saldrá de tu historial y saldos, pero podrás restaurarlo desde la papelera de notas y movimientos.",
         async () => {
           try {
             const movementToDelete = movements.find(m => m.id === id);
-            await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'movements', id));
+            await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'movements', id),
+              { deletedAt: new Date().toISOString() });
             if (movementToDelete && movementToDelete.notificationId) {
               try {
                 await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'notifications', movementToDelete.notificationId));
@@ -14796,7 +14837,8 @@
       try {
         if (['gasto', 'ingreso', 'ahorro', 'pago_tc', 'diecast'].includes(kind)) {
           const movementToDelete = movements.find(m => m.id === id);
-          await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'movements', id));
+          await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'movements', id),
+            { deletedAt: new Date().toISOString() });
           if (movementToDelete && movementToDelete.notificationId) {
             try {
               await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'notifications', movementToDelete.notificationId));
@@ -15986,7 +16028,7 @@
       const list = document.getElementById('notes-trash-list');
       if (!list) return;
 
-      if (stickyNotesTrash.length === 0) {
+      if (stickyNotesTrash.length === 0 && trashedMovements.length === 0) {
         list.innerHTML = '<p class="text-center text-sm text-gray-500 py-6">La papelera está vacía.</p>';
         return;
       }
@@ -16009,7 +16051,22 @@
             </div>
           </div>
         `;
-      }).join('');
+      }).join('') + (trashedMovements.length ? '<p class="text-[11px] text-gray-400 uppercase tracking-wider font-bold pt-2">Movimientos</p>' +
+        trashedMovements.map(m => `
+          <div class="flex items-start gap-3 bg-gray-900/50 border border-gray-800 rounded-xl p-3">
+            <div class="flex-1 min-w-0">
+              <p class="text-sm text-gray-200 break-words">${escapeHtml(m.concept || m.type || 'Movimiento')} · ${escapeHtml(formatCurrency(m.amount || 0))}</p>
+              <span class="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">${escapeHtml(m.date || '')}</span>
+            </div>
+            <div class="flex flex-col gap-1 flex-shrink-0">
+              <button onclick="window.restoreMovement('${m.id}')" class="p-1.5 rounded-lg bg-[#7000ff]/15 text-[#faff00] border border-[#faff00]/30 hover:bg-[#7000ff]/25 transition-colors" title="Restaurar">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="window.deleteMovementForever('${m.id}')" class="p-1.5 rounded-lg bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 transition-colors" title="Eliminar definitivamente">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>`).join('') : '');
 
       lucide.createIcons();
     }
@@ -16044,6 +16101,22 @@
     window.cancelEditNote = cancelEditNote;
     window.saveEditNote = saveEditNote;
     window.deleteNote = deleteNote;
+    window.restoreMovement = async function (id) {
+      try {
+        await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'movements', id),
+          { deletedAt: null });
+      } catch (error) { console.error('Error al restaurar movimiento:', error); }
+    };
+    window.deleteMovementForever = function (id) {
+      showConfirm('¿Eliminar definitivamente?',
+        'Este movimiento se borrará para siempre y ya no se podrá restaurar.',
+        async () => {
+          try {
+            await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'movements', id));
+            renderNotesTrash();
+          } catch (error) { console.error('Error al eliminar movimiento:', error); }
+        });
+    };
     window.restoreNote = restoreNote;
     window.deleteNoteForever = deleteNoteForever;
     window.openNotesTrashModal = openNotesTrashModal;
