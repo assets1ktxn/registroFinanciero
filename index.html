@@ -21243,6 +21243,12 @@
       display: flex !important; flex-direction: column; align-items: center;
       justify-content: center; gap: 8px; padding: 12px !important;
     }
+    #games-play-area.games-fake-fullscreen {
+      position: fixed !important; inset: 0; z-index: 2147483000;
+      width: 100vw; height: 100dvh; overflow-y: auto; border-radius: 0 !important;
+    }
+    #games-play-area:fullscreen #games-status,
+    #games-play-area.games-fake-fullscreen #games-status { padding: 0 92px; }
     #games-play-area:fullscreen #games-board,
     #games-play-area.games-fake-fullscreen #games-board {
       max-width: min(97vw, calc((100vh - 118px) * 1.12), 980px) !important;
@@ -22152,7 +22158,7 @@
     function updateChessGL() {
       if (!chessGL) return;
       var side = chess.flipped ? -1 : 1;
-      chessGL.camera.position.set(0, 9.1, 9.5 * side);
+      chessGL.camera.position.set(0, 9.7, 10.4 * side);
       chessGL.camera.lookAt(0, 0, 0.4 * side);
       chessGL.resize();
       while (chessGL.piecesGroup.children.length) {
@@ -22201,10 +22207,10 @@
       function layCaptured(pieces, color, zSide) {
         pieces.forEach(function (type, index) {
           var mesh = chessPieceMesh(type, color);
-          mesh.scale.setScalar(0.72);
+          mesh.scale.setScalar(0.85);
           mesh.rotation.z = Math.PI / 2;
           mesh.rotation.y = (index % 3) * 0.5;
-          mesh.position.set(-3.6 + (index % 8) * 1.02, 0.02, zSide * (5.75 + Math.floor(index / 8) * 0.95));
+          mesh.position.set(-3.6 + (index % 8) * 1.02, 0.16, zSide * (5.35 + Math.floor(index / 8) * 0.9));
           chessGL.piecesGroup.add(mesh);
         });
       }
