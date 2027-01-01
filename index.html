@@ -3434,7 +3434,29 @@
     .dial-icon-btn.dial-icon-active .dial-orb-visual {
       border-width: 3px;
       transform: scale(1.22);
-      animation: dialActivePulse 1.9s ease-in-out infinite;
+      animation: dialActivePulse 1.6s ease-in-out infinite;
+      overflow: visible;
+    }
+    /* Destello giratorio alrededor del menú activo */
+    .dial-icon-btn.dial-icon-active .dial-orb-visual::before {
+      content: ''; position: absolute; inset: -9px; border-radius: 999px;
+      background: conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,.95) 28deg, transparent 62deg, transparent 180deg, var(--dial-glow, rgba(255,255,255,.7)) 215deg, transparent 255deg);
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+      mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+      animation: dialSparkleSpin 2.4s linear infinite;
+      pointer-events: none;
+    }
+    .dial-icon-btn.dial-icon-active .dial-orb-visual::after {
+      content: '✦'; position: absolute; top: -14px; right: -6px;
+      color: #fff; font-size: 17px; line-height: 1;
+      text-shadow: 0 0 10px var(--dial-glow, #fff), 0 0 22px var(--dial-glow, #fff);
+      animation: dialSparkleTwinkle 1.3s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes dialSparkleSpin { to { transform: rotate(360deg); } }
+    @keyframes dialSparkleTwinkle {
+      0%, 100% { transform: scale(.65) rotate(0deg); opacity: .55; }
+      50% { transform: scale(1.25) rotate(45deg); opacity: 1; }
     }
     .dial-orb-visual svg { width: 16px; height: 16px; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.4)); }
     @media (min-width: 640px) {
@@ -4037,9 +4059,6 @@
 
           <div id="dial-perilla" class="dial-perilla-container">
             <div id="dial-ring" class="dial-ring"></div>
-            <div class="dial-selector-pointer" aria-hidden="true">
-              <i data-lucide="chevron-down"></i>
-            </div>
             <div id="dial-icons-layer" class="dial-icons-layer">
               <button class="dial-icon-btn dial-orb-resumen" data-dial-index="0" title="Resumen Mensual" aria-label="Resumen Mensual">
                 <div class="dial-orb-visual">
