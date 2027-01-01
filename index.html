@@ -3997,22 +3997,41 @@
                 <span class="normal-case tracking-normal text-[10px] font-bold text-[#39ff14] bg-[#39ff14]/10 border border-[#39ff14]/25 rounded-full px-2 py-0.5">offline</span>
               </h3>
               <div class="flex items-center gap-1.5">
-              <button type="button" class="games-fullscreen-btn" title="Jugar en pantalla completa" onclick="window.toggleGamesFullscreen()">⛶ Pantalla completa</button>
+              <button type="button" class="games-fullscreen-btn" title="Abrir minijuegos" onclick="window.openGamesPage()">⛶ Abrir juegos</button>
               <button type="button" class="widget-collapse-btn" title="Compactar / expandir" onclick="window.toggleWidgetSection('games-section', this)">
                 <i data-lucide="chevron-down" class="widget-collapse-icon"></i>
               </button>
               </div>
             </div>
             <div class="widget-collapsible-body"><div>
-              <div id="games-play-area" class="rounded-2xl p-3 border border-gray-800/80 bg-gray-950/40">
-                <button type="button" id="games-exit-fullscreen" title="Salir de pantalla completa" onclick="window.toggleGamesFullscreen()">✕ Salir</button>
-                <div id="games-tabs" class="flex flex-wrap gap-1.5 mb-3"></div>
-                <div id="games-status" class="text-center text-sm font-bold text-white mb-2 min-h-[20px]"></div>
-                <div id="games-board" class="mx-auto" style="max-width:340px;"></div>
-                <div id="games-controls" class="flex flex-wrap justify-center gap-1.5 mt-3"></div>
-                <div id="games-score" class="text-center text-[11px] text-gray-500 mt-2"></div>
-              </div>
+              <button type="button" onclick="window.openGamesPage()" class="w-full rounded-2xl p-5 border border-[#ff007f]/35 bg-gradient-to-br from-[#7000ff]/25 via-[#ff007f]/15 to-[#00f0ff]/15 text-left cursor-pointer">
+                <span class="block text-white font-black text-base">🧠 Abrir Minijuegos</span>
+                <span class="block text-gray-300 text-xs mt-1">Ajedrez 3D, Memorama, Gato, Sudoku, Secuencia y Cálculo en pantalla completa, sin conexión.</span>
+                <span class="inline-block mt-3 px-4 py-2 rounded-full bg-[#ff007f] text-white text-xs font-black">▶ Jugar ahora</span>
+              </button>
             </div></div>
+          </div>
+
+          <!-- PÁGINA COMPLETA DE MINIJUEGOS (mismo index, pantalla completa) -->
+          <div id="games-page" class="hidden print:hidden">
+            <div class="games-page-header">
+              <div>
+                <div class="text-white font-black text-lg leading-tight">🧠 Minijuegos Mentales</div>
+                <div class="text-gray-400 text-xs">Funcionan sin conexión · tu partida de ajedrez se guarda en la nube</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" class="games-fullscreen-btn" title="Pantalla completa" onclick="window.toggleGamesFullscreen()">⛶ Pantalla completa</button>
+                <button type="button" class="games-page-close" title="Cerrar juegos" onclick="window.closeGamesPage()">✕ Cerrar</button>
+              </div>
+            </div>
+            <div id="games-play-area" class="rounded-2xl p-3 border border-gray-800/80 bg-gray-950/40">
+              <button type="button" id="games-exit-fullscreen" title="Salir de pantalla completa" onclick="window.toggleGamesFullscreen()">✕ Salir</button>
+              <div id="games-tabs" class="flex flex-wrap gap-1.5 mb-3"></div>
+              <div id="games-status" class="text-center text-sm font-bold text-white mb-2 min-h-[20px]"></div>
+              <div id="games-board" class="mx-auto" style="max-width:720px;"></div>
+              <div id="games-controls" class="flex flex-wrap justify-center gap-1.5 mt-3"></div>
+              <div id="games-score" class="text-center text-[11px] text-gray-500 mt-2"></div>
+            </div>
           </div>
 
           <!-- MODAL: PAPELERA DE NOTAS -->
@@ -21281,6 +21300,24 @@
     }
     #games-play-area:fullscreen #games-controls,
     #games-play-area.games-fake-fullscreen #games-controls { margin-top: 2px !important; }
+    #games-page {
+      position: fixed; inset: 0; z-index: 2147482000; overflow-y: auto;
+      padding: 18px clamp(12px, 4vw, 48px) 32px;
+      background:
+        radial-gradient(80% 60% at 20% 0%, rgba(112,0,255,.35), transparent 60%),
+        radial-gradient(70% 55% at 90% 100%, rgba(255,0,127,.28), transparent 60%),
+        #07030f;
+    }
+    #games-page.hidden { display: none !important; }
+    .games-page-header {
+      max-width: 980px; margin: 0 auto 14px; display: flex;
+      align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .games-page-close {
+      padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3);
+      background: rgba(10,6,24,.85); color: #fff; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    #games-page #games-play-area { max-width: 980px; margin: 0 auto; }
     #games-tabs { justify-content: center; }
     #games-tabs button, #games-controls button {
       border-radius: 999px !important;
@@ -22557,82 +22594,189 @@
     }
 
     /* ================= MEMORAMA ================= */
-    var memory = { level: 8, cards: [], open: [], matched: 0, moves: 0, startedAt: 0, timer: null, lock: false };
+    function showGameBanner(title, sub, againLabel, againFn) {
+      boardEl.style.position = 'relative';
+      var banner = el('div', 'chess-winner-banner');
+      banner.appendChild(el('div', 'chess-winner-title', title));
+      banner.appendChild(el('div', 'chess-winner-sub', sub));
+      var again = el('button', 'chess-winner-btn', againLabel || '✨ Volver a jugar');
+      again.type = 'button';
+      again.addEventListener('click', againFn);
+      banner.appendChild(again);
+      boardEl.appendChild(banner);
+    }
+    var MEMORY_THEMES = {
+      naturaleza: { label: '🌿 Naturaleza', sky: ['#7dd3fc', '#166534'], items: ['sol', 'luna', 'arbol', 'flor', 'montana', 'ola', 'volcan', 'arcoiris', 'nube', 'hoja', 'rio', 'cactus'] },
+      espacio: { label: '🚀 Espacio', sky: ['#1e1b4b', '#0ea5e9'], items: ['planeta', 'cohete', 'estrella', 'luna', 'cometa', 'sol', 'galaxia', 'satelite', 'asteroide', 'tierra', 'ovni', 'telescopio'] },
+      tesoros: { label: '💎 Tesoros', sky: ['#451a03', '#b45309'], items: ['diamante', 'corona', 'moneda', 'llave', 'cofre', 'perla', 'rubi', 'esmeralda', 'reloj', 'brujula', 'mapa', 'anillo'] }
+    };
+    function memoryArt(item, theme) {
+      var shapes = {
+        sol: '<circle cx="50" cy="42" r="17" fill="#fde047"/><g stroke="#facc15" stroke-width="5" stroke-linecap="round"><path d="M50 10v10M50 64v10M18 42h10M72 42h10M27 19l7 7M66 58l7 7M73 19l-7 7M34 58l-7 7"/></g>',
+        luna: '<path d="M66 14a34 34 0 1 0 20 50A27 27 0 0 1 66 14z" fill="#fde68a"/>',
+        arbol: '<rect x="45" y="58" width="10" height="28" rx="3" fill="#92400e"/><circle cx="50" cy="38" r="24" fill="#22c55e"/><circle cx="34" cy="50" r="15" fill="#16a34a"/><circle cx="66" cy="50" r="15" fill="#15803d"/>',
+        flor: '<g fill="#f472b6"><circle cx="50" cy="26" r="13"/><circle cx="30" cy="42" r="13"/><circle cx="70" cy="42" r="13"/><circle cx="38" cy="62" r="13"/><circle cx="62" cy="62" r="13"/></g><circle cx="50" cy="45" r="11" fill="#fde047"/><path d="M50 68v20" stroke="#16a34a" stroke-width="6" stroke-linecap="round"/>',
+        montana: '<path d="M8 84 38 30l14 22 12-16 28 48z" fill="#64748b"/><path d="M38 30l8 12-8 4-7-5zM64 36l7 10-7 3-6-4z" fill="#f8fafc"/>',
+        ola: '<path d="M6 62q14-26 34-18 22 9 14 24-6 12-20 8 12 8 26 4 18-5 28 6v10H6z" fill="#0284c7"/><path d="M14 58q12-16 28-12" stroke="#bae6fd" stroke-width="6" fill="none" stroke-linecap="round"/>',
+        volcan: '<path d="M22 86 42 38h16l20 48z" fill="#78716c"/><path d="M42 38h16l4 12q-12 8-24 0z" fill="#ef4444"/><path d="M50 36q-4-16 8-24" stroke="#f97316" stroke-width="7" fill="none" stroke-linecap="round"/>',
+        arcoiris: '<path d="M14 82a36 36 0 0 1 72 0" stroke="#ef4444" stroke-width="9" fill="none"/><path d="M24 82a26 26 0 0 1 52 0" stroke="#facc15" stroke-width="9" fill="none"/><path d="M34 82a16 16 0 0 1 32 0" stroke="#22c55e" stroke-width="9" fill="none"/>',
+        nube: '<ellipse cx="38" cy="56" rx="22" ry="16" fill="#f8fafc"/><ellipse cx="62" cy="48" rx="24" ry="19" fill="#e2e8f0"/><rect x="24" y="54" width="54" height="17" rx="8" fill="#f1f5f9"/>',
+        hoja: '<path d="M78 16Q30 20 22 68q-2 12 10 10 48-8 46-62z" fill="#22c55e"/><path d="M28 76Q48 46 74 24" stroke="#14532d" stroke-width="5" fill="none" stroke-linecap="round"/>',
+        rio: '<path d="M38 8q22 20 4 38t10 46H28q-14-24 2-44T22 8z" fill="#38bdf8"/><path d="M40 18q14 14 2 28" stroke="#e0f2fe" stroke-width="6" fill="none" stroke-linecap="round"/>',
+        cactus: '<rect x="42" y="18" width="17" height="68" rx="8" fill="#16a34a"/><path d="M42 42H30a8 8 0 0 1-8-8V26h10v10h10zM59 52h10a8 8 0 0 0 8-8V34H67v12h-8z" fill="#15803d"/><circle cx="50" cy="14" r="7" fill="#f472b6"/>',
+        planeta: '<circle cx="50" cy="48" r="24" fill="#f59e0b"/><path d="M28 40q22 10 44 0M30 58q20 9 40 0" stroke="#b45309" stroke-width="6" fill="none"/><ellipse cx="50" cy="52" rx="42" ry="11" fill="none" stroke="#fde68a" stroke-width="6" transform="rotate(-14 50 52)"/>',
+        cohete: '<path d="M50 6q18 20 14 48l-14 12-14-12Q32 26 50 6z" fill="#e2e8f0"/><circle cx="50" cy="36" r="9" fill="#38bdf8"/><path d="M36 54 22 76l16-6M64 54l14 22-16-6" fill="#ef4444"/><path d="M44 70q6 18 12 0-6 6-12 0" fill="#f97316"/>',
+        estrella: '<path d="m50 8 12 27 29 3-22 19 7 29-26-16-26 16 7-29L9 38l29-3z" fill="#fde047" stroke="#f59e0b" stroke-width="4" stroke-linejoin="round"/>',
+        cometa: '<circle cx="68" cy="30" r="15" fill="#bae6fd"/><path d="M58 40 14 82M68 44 30 86M54 30 8 58" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>',
+        galaxia: '<ellipse cx="50" cy="50" rx="42" ry="17" fill="#7c3aed" transform="rotate(-18 50 50)"/><ellipse cx="50" cy="50" rx="27" ry="10" fill="#c084fc" transform="rotate(-18 50 50)"/><circle cx="50" cy="50" r="9" fill="#fff7ed"/>',
+        satelite: '<rect x="42" y="38" width="17" height="24" rx="4" fill="#cbd5e1"/><rect x="6" y="42" width="30" height="15" rx="3" fill="#2563eb"/><rect x="64" y="42" width="30" height="15" rx="3" fill="#2563eb"/><path d="M50 62v14M38 84q12-8 24 0" stroke="#facc15" stroke-width="6" fill="none" stroke-linecap="round"/>',
+        asteroide: '<path d="M28 24l30-10 22 20-8 34-34 16L14 58z" fill="#a8a29e"/><circle cx="42" cy="42" r="9" fill="#78716c"/><circle cx="62" cy="62" r="7" fill="#78716c"/>',
+        tierra: '<circle cx="50" cy="50" r="36" fill="#0284c7"/><path d="M28 38q16-12 28 2-8 12-24 8zM52 62q18-4 24 8-14 12-28 2zM24 64q10-2 12 8-12 4-16-4z" fill="#22c55e"/>',
+        ovni: '<ellipse cx="50" cy="58" rx="42" ry="15" fill="#94a3b8"/><path d="M30 52a20 16 0 0 1 40 0z" fill="#67e8f9"/><circle cx="30" cy="62" r="4" fill="#fde047"/><circle cx="50" cy="66" r="4" fill="#f472b6"/><circle cx="70" cy="62" r="4" fill="#4ade80"/>',
+        telescopio: '<path d="M24 66 68 22l12 12-44 44z" fill="#e2e8f0"/><path d="M68 22l12 12-8 8-12-12z" fill="#38bdf8"/><path d="M42 62 28 90M52 58l14 32M46 66v24" stroke="#f59e0b" stroke-width="7" stroke-linecap="round"/>',
+        diamante: '<path d="M28 24h44l14 20L50 88 14 44z" fill="#67e8f9"/><path d="M14 44h72M28 24l14 20 8-20 8 20 14-20M42 44l8 44 8-44" stroke="#0891b2" stroke-width="4" fill="none"/>',
+        corona: '<path d="M14 72 10 30l24 18L50 18l16 30 24-18-4 42z" fill="#facc15"/><rect x="14" y="72" width="72" height="12" rx="5" fill="#eab308"/><circle cx="50" cy="58" r="8" fill="#ef4444"/><circle cx="28" cy="64" r="6" fill="#38bdf8"/><circle cx="72" cy="64" r="6" fill="#22c55e"/>',
+        moneda: '<circle cx="50" cy="50" r="38" fill="#facc15" stroke="#ca8a04" stroke-width="7"/><text x="50" y="66" text-anchor="middle" font-size="42" font-weight="900" fill="#854d0e">$</text>',
+        llave: '<circle cx="34" cy="34" r="20" fill="none" stroke="#facc15" stroke-width="11"/><path d="M48 48 84 84M70 70l12-12M60 60l10-10" stroke="#facc15" stroke-width="11" stroke-linecap="round"/>',
+        cofre: '<path d="M14 44a36 24 0 0 1 72 0z" fill="#92400e"/><rect x="14" y="44" width="72" height="40" rx="6" fill="#b45309"/><rect x="44" y="38" width="13" height="30" rx="4" fill="#facc15"/><circle cx="50" cy="56" r="5" fill="#854d0e"/>',
+        perla: '<path d="M16 66a36 30 0 0 1 68 0z" fill="#f9a8d4"/><path d="M14 66q36 22 72 0-8 20-36 20T14 66" fill="#ec4899"/><circle cx="50" cy="52" r="17" fill="#fff7ed"/>',
+        rubi: '<path d="M30 18h40l16 24-36 46L14 42z" fill="#ef4444"/><path d="M14 42h72M30 18l12 24 8-24 8 24 12-24" stroke="#991b1b" stroke-width="4" fill="none"/>',
+        esmeralda: '<path d="M32 16h36l14 26-32 46L18 42z" fill="#22c55e"/><path d="M18 42h64M32 16l10 26 8-26 8 26 10-26" stroke="#166534" stroke-width="4" fill="none"/>',
+        reloj: '<circle cx="50" cy="54" r="34" fill="#fef3c7" stroke="#b45309" stroke-width="8"/><path d="M50 54V34M50 54l15 9" stroke="#92400e" stroke-width="7" stroke-linecap="round"/><rect x="42" y="6" width="16" height="12" rx="4" fill="#b45309"/>',
+        brujula: '<circle cx="50" cy="50" r="38" fill="#fef3c7" stroke="#92400e" stroke-width="7"/><path d="m66 34-10 26-22 6 10-26z" fill="#ef4444"/><circle cx="50" cy="50" r="6" fill="#92400e"/>',
+        mapa: '<path d="M14 24l24-8 24 8 24-8v60l-24 8-24-8-24 8z" fill="#fde68a"/><path d="M38 16v60M62 24v60" stroke="#d97706" stroke-width="4"/><path d="M24 62q16-22 30-10t26-18" stroke="#dc2626" stroke-width="5" fill="none" stroke-dasharray="7 6"/><path d="m76 28 8 8m0-8-8 8" stroke="#dc2626" stroke-width="6" stroke-linecap="round"/>',
+        anillo: '<circle cx="50" cy="62" r="27" fill="none" stroke="#facc15" stroke-width="10"/><path d="M38 22h24l8 14-20 16L30 36z" fill="#67e8f9"/>'
+      };
+      var sky = MEMORY_THEMES[theme].sky;
+      return '<svg viewBox="0 0 100 100" style="width:100%;height:100%;display:block">' +
+        '<defs><linearGradient id="mem-' + item + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="' + sky[0] + '"/><stop offset="1" stop-color="' + sky[1] + '"/></linearGradient></defs>' +
+        '<rect width="100" height="100" fill="url(#mem-' + item + ')"/>' +
+        '<circle cx="18" cy="16" r="2" fill="rgba(255,255,255,.8)"/><circle cx="84" cy="22" r="2.4" fill="rgba(255,255,255,.7)"/>' +
+        (shapes[item] || shapes.estrella) + '</svg>';
+    }
+    var memory = { level: 8, theme: 'naturaleza', mode: 'clasico', cards: [], open: [], matched: 0, moves: 0, startedAt: 0, timer: null, lock: false, over: false, preview: false };
+    function memoryCopies() { return memory.mode === 'triples' ? 3 : 2; }
+    function memoryTimeLimit() { return memory.level <= 6 ? 60 : memory.level <= 8 ? 90 : 140; }
     function startMemory() {
       clearInterval(memory.timer);
-      var emojis = ['💰','🐷','💳','📈','🏦','💎','🚗','🏠','🐶','⚽','🍕','🎸','🚀','🌵','🍓','🎲','🧲','🔑'];
-      var pairs = emojis.slice(0, memory.level);
-      memory.cards = pairs.concat(pairs).map(function (emoji, i) {
-        return { id: i, emoji: emoji, open: false, matched: false };
+      var items = MEMORY_THEMES[memory.theme].items.slice(0, memory.level);
+      var deck = [];
+      items.forEach(function (item) {
+        for (var i = 0; i < memoryCopies(); i++) deck.push(item);
+      });
+      memory.cards = deck.map(function (item, i) {
+        return { id: i, item: item, open: false, matched: false };
       }).sort(function () { return Math.random() - 0.5; });
       memory.open = []; memory.matched = 0; memory.moves = 0;
-      memory.startedAt = Date.now(); memory.lock = false;
+      memory.startedAt = Date.now(); memory.lock = false; memory.over = false;
+      memory.preview = memory.mode === 'relampago';
+      if (memory.preview) {
+        memory.cards.forEach(function (card) { card.open = true; });
+        memory.lock = true;
+        setTimeout(function () {
+          memory.cards.forEach(function (card) { if (!card.matched) card.open = false; });
+          memory.lock = false; memory.preview = false;
+          memory.startedAt = Date.now();
+          if (current === 'memorama') renderMemory();
+        }, 3500);
+      }
       renderMemory();
       memory.timer = setInterval(function () {
-        if (current === 'memorama' && memory.matched < memory.level) renderMemoryStatus();
-      }, 1000);
+        if (current !== 'memorama' || memory.over) return;
+        if (memory.mode === 'contrarreloj' && !memory.preview &&
+            Date.now() - memory.startedAt >= memoryTimeLimit() * 1000) {
+          memory.over = true;
+          clearInterval(memory.timer);
+          renderMemory();
+          return;
+        }
+        renderMemoryStatus();
+      }, 500);
     }
     function renderMemoryStatus() {
       var seconds = Math.floor((Date.now() - memory.startedAt) / 1000);
-      setStatus('🃏 Parejas: ' + memory.matched + '/' + memory.level +
-        ' · Movimientos: ' + memory.moves + ' · ⏱ ' + seconds + 's');
-      var record = best('memorama_' + memory.level);
-      setScore(record ? 'Tu récord: ' + record + ' movimientos' : 'Encuentra todas las parejas');
+      var label = memory.preview ? '👀 Memoriza las cartas…'
+        : memory.mode === 'contrarreloj'
+          ? '⏱ Te quedan ' + Math.max(0, memoryTimeLimit() - seconds) + 's · Parejas ' + memory.matched + '/' + memory.level
+          : '🃏 ' + (memory.mode === 'triples' ? 'Tríos' : 'Parejas') + ': ' + memory.matched + '/' + memory.level +
+            ' · Movimientos: ' + memory.moves + ' · ⏱ ' + seconds + 's';
+      setStatus(label);
+      var record = best('memorama_' + memory.mode + '_' + memory.level);
+      setScore(record ? 'Tu récord: ' + record + ' movimientos' : 'Encuentra todas las ' + (memory.mode === 'triples' ? 'tríos' : 'parejas'));
     }
     function renderMemory() {
       clearBoard();
-      var cols = memory.level <= 6 ? 3 : 4;
+      var total = memory.cards.length;
+      var cols = total <= 12 ? 3 : total <= 24 ? 4 : 6;
       var grid = el('div');
       grid.style.cssText = 'display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:8px;';
       memory.cards.forEach(function (card) {
-        var b = el('button', '', card.open || card.matched ? card.emoji : '🐾');
+        var b = el('button');
         b.type = 'button';
-        b.style.cssText = 'aspect-ratio:1;border-radius:14px;font-size:30px;cursor:pointer;transition:all .25s;' +
+        var faceUp = card.open || card.matched;
+        b.innerHTML = faceUp ? memoryArt(card.item, memory.theme)
+          : '<span style="font-size:30px">🐾</span>';
+        b.style.cssText = 'aspect-ratio:.82;border-radius:14px;cursor:pointer;overflow:hidden;padding:0;transition:transform .25s,box-shadow .25s;' +
           (card.matched
-            ? 'background:rgba(57,255,20,.16);border:2px solid rgba(57,255,20,.55);'
-            : card.open
-              ? 'background:rgba(0,240,255,.16);border:2px solid rgba(0,240,255,.6);transform:rotateY(180deg);'
-              : 'background:linear-gradient(135deg,rgba(112,0,255,.55),rgba(255,0,127,.4));border:2px solid rgba(255,255,255,.14);');
+            ? 'border:3px solid rgba(57,255,20,.8);box-shadow:0 0 18px rgba(57,255,20,.45);'
+            : faceUp
+              ? 'border:3px solid rgba(0,240,255,.75);transform:scale(1.04);box-shadow:0 10px 24px rgba(0,0,0,.45);'
+              : 'background:linear-gradient(150deg,#7b2ff7,#ff007f 65%,#f59e0b);border:3px solid rgba(255,255,255,.22);box-shadow:inset 0 0 0 5px rgba(255,255,255,.12),0 8px 18px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;');
         b.addEventListener('click', function () { memoryTap(card); });
         grid.appendChild(b);
       });
       boardEl.appendChild(grid);
       renderMemoryStatus();
+      Object.keys(MEMORY_THEMES).forEach(function (key) {
+        controlsEl.appendChild(btn(MEMORY_THEMES[key].label, function () {
+          memory.theme = key; startMemory();
+        }, memory.theme === key));
+      });
+      [['clasico', '🃏 Clásico'], ['contrarreloj', '⏱ Contrarreloj'], ['relampago', '⚡ Relámpago'], ['triples', '🔺 Tríos']].forEach(function (opt) {
+        controlsEl.appendChild(btn(opt[1], function () {
+          memory.mode = opt[0]; startMemory();
+        }, memory.mode === opt[0]));
+      });
       [[6, 'Fácil 6'], [8, 'Normal 8'], [12, 'Difícil 12']].forEach(function (opt) {
         controlsEl.appendChild(btn(opt[1], function () {
           memory.level = opt[0]; startMemory();
         }, memory.level === opt[0]));
       });
       controlsEl.appendChild(btn('🔀 Barajar de nuevo', startMemory));
+      if (memory.over && memory.matched < memory.level) {
+        showGameBanner('⏰ ¡Se acabó el tiempo!', 'Encontraste ' + memory.matched + ' de ' + memory.level + ' parejas', '✨ Volver a jugar', startMemory);
+      } else if (memory.matched === memory.level && memory.level > 0) {
+        var seconds = Math.floor((Date.now() - memory.startedAt) / 1000);
+        showGameBanner('🏆 ¡Memorama completo!', memory.moves + ' movimientos · ' + seconds + ' segundos', '✨ Volver a jugar', startMemory);
+      }
     }
     function memoryTap(card) {
-      if (memory.lock || card.open || card.matched) return;
+      if (memory.lock || memory.over || card.open || card.matched) return;
       card.open = true;
       memory.open.push(card);
-      if (memory.open.length === 2) {
+      if (memory.open.length === memoryCopies()) {
         memory.moves++;
-        var a = memory.open[0], b = memory.open[1];
-        if (a.emoji === b.emoji) {
-          a.matched = b.matched = true;
+        var group = memory.open.slice();
+        var allSame = group.every(function (c) { return c.item === group[0].item; });
+        if (allSame) {
+          group.forEach(function (c) { c.matched = true; });
           memory.matched++;
           memory.open = [];
           if (memory.matched === memory.level) {
+            memory.over = true;
             clearInterval(memory.timer);
-            var seconds = Math.floor((Date.now() - memory.startedAt) / 1000);
-            best('memorama_' + memory.level, memory.moves, true);
-            renderMemory();
-            setStatus('🏆 ¡Memorama completo en ' + memory.moves + ' movimientos y ' + seconds + 's!');
-            return;
+            best('memorama_' + memory.mode + '_' + memory.level, memory.moves, true);
           }
         } else {
           memory.lock = true;
           renderMemory();
           setTimeout(function () {
-            a.open = b.open = false;
+            group.forEach(function (c) { c.open = false; });
             memory.open = [];
             memory.lock = false;
             if (current === 'memorama') renderMemory();
-          }, 750);
+          }, 800);
           return;
         }
       }
@@ -22725,6 +22869,13 @@
       controlsEl.appendChild(btn('✨ Nueva ronda', function () {
         gato.board = Array(9).fill(''); gato.over = false; renderGato();
       }));
+      if (result) {
+        showGameBanner(
+          result.winner === 'X' ? '🏆 ¡Ganaste el gato!' : result.winner === 'O' ? '🤖 Ganó la computadora' : '🤝 Empate',
+          'Ganadas ' + gato.wins + ' · Perdidas ' + gato.losses + ' · Empates ' + gato.draws,
+          '✨ Volver a jugar',
+          function () { gato.board = Array(9).fill(''); gato.over = false; renderGato(); });
+      }
     }
 
     /* ================= SUDOKU ================= */
@@ -22842,6 +22993,11 @@
         return row.every(function (v, c) { return v === sudoku.solution[r][c]; });
       });
       setStatus(solved ? '🏆 ¡Sudoku resuelto!' : '🔢 Toca una casilla y luego un número');
+      if (solved) {
+        setTimeout(function () {
+          if (current === 'sudoku') showGameBanner('🏆 ¡Sudoku resuelto!', 'Errores: ' + sudoku.errors, '✨ Nuevo sudoku', startSudoku);
+        }, 60);
+      }
       setScore('Errores: ' + sudoku.errors);
       [[32, 'Fácil'], [40, 'Normal'], [50, 'Difícil']].forEach(function (opt) {
         controlsEl.appendChild(btn(opt[1], function () {
@@ -22926,9 +23082,14 @@
       if (sequence.input[pos] !== sequence.pattern[pos]) {
         best('secuencia', sequence.level - 1);
         setStatus('💥 Fallaste en el nivel ' + sequence.level + '. ¡Otra vez!');
+        var failedLevel = sequence.level;
         sequence.pattern = [];
         sequence.level = 0;
-        setTimeout(function () { if (current === 'secuencia') renderSequence(-1); }, 900);
+        setTimeout(function () {
+          if (current !== 'secuencia') return;
+          renderSequence(-1);
+          showGameBanner('💥 Fin de la secuencia', 'Llegaste al nivel ' + failedLevel + ' · Récord: nivel ' + (best('secuencia') || 0), '✨ Volver a jugar', startSequence);
+        }, 900);
         return;
       }
       if (sequence.input.length === sequence.pattern.length) {
@@ -23012,6 +23173,9 @@
       setStatus(calc.playing ? '➗ Puntos: ' + calc.score + ' · Racha: ' + calc.streak : '➗ Cálculo mental en 60 segundos');
       setScore('Récord: ' + (best('calculo') || 0) + ' puntos');
       controlsEl.appendChild(btn(calc.playing ? '🔄 Reiniciar' : '▶ Empezar (60s)', startCalc));
+      if (!calc.playing && calc.round > 0 && String(question).indexOf('Tiempo') !== -1) {
+        showGameBanner('🏁 ¡Tiempo!', calc.score + ' puntos · Récord: ' + (best('calculo') || 0) + ' puntos', '✨ Volver a jugar', startCalc);
+      }
     }
 
     /* ================= NAVEGACIÓN ================= */
@@ -23061,6 +23225,23 @@
       };
       watchCloud();
     }
+    window.openGamesPage = function () {
+      var page = document.getElementById('games-page');
+      if (!page) return;
+      page.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      if (chessGL && chessGL.resize) setTimeout(chessGL.resize, 60);
+      if (current === 'ajedrez') renderChess();
+    };
+    window.closeGamesPage = function () {
+      var page = document.getElementById('games-page');
+      if (!page) return;
+      var area = document.getElementById('games-play-area');
+      if (document.fullscreenElement) document.exitFullscreen();
+      if (area) area.classList.remove('games-fake-fullscreen');
+      page.classList.add('hidden');
+      document.body.style.overflow = '';
+    };
     window.toggleGamesFullscreen = function () {
       var area = document.getElementById('games-play-area');
       if (!area) return;
