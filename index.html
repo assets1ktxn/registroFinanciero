@@ -22259,6 +22259,32 @@
           chessGL.marksGroup.add(dot);
         }
       }
+      // Coordenadas visibles alrededor del tablero (letras y números)
+      function coordLabel(text, x, z) {
+        var canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 128;
+        var ctx = canvas.getContext('2d');
+        ctx.font = '900 76px Arial';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 8;
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(text, 64, 68);
+        var sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false
+        }));
+        sprite.scale.set(0.42, 0.42, 1);
+        sprite.position.set(x, 0.32, z);
+        chessGL.marksGroup.add(sprite);
+      }
+      var files = 'abcdefgh';
+      for (var ci = 0; ci < 8; ci++) {
+        var fileIndex = chess.flipped ? 7 - ci : ci;
+        var rankIndex = chess.flipped ? ci : 7 - ci;
+        coordLabel(files[fileIndex], ci - 3.5, 4.55);
+        coordLabel(files[fileIndex], ci - 3.5, -4.55);
+        coordLabel(String(rankIndex + 1), -4.55, ci - 3.5);
+        coordLabel(String(rankIndex + 1), 4.55, ci - 3.5);
+      }
       var captured3d = chessCaptured();
       function layCaptured(pieces, color, zSide) {
         pieces.forEach(function (type, index) {
