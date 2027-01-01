@@ -22083,6 +22083,12 @@
       return { x: c - 3.5, z: r - 3.5 };
     }
     function initChessGL(container) {
+      if (chessGL && chessGL.renderer && chessGL.renderer.domElement) {
+        chessGL.container = container;
+        container.appendChild(chessGL.renderer.domElement);
+        chessGL.resize();
+        return chessGL;
+      }
       var renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = true;
@@ -22355,11 +22361,15 @@
         glContainer.style.position = 'relative';
         boardEl.appendChild(glContainer);
         var tiltBox = el('div');
-        tiltBox.style.cssText = 'position:absolute;right:10px;top:10px;z-index:15;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 6px;border-radius:999px;background:rgba(10,6,24,.62);border:1px solid rgba(255,255,255,.28);box-shadow:0 8px 20px rgba(0,0,0,.45);';
+        tiltBox.style.cssText = 'position:absolute;right:10px;top:10px;z-index:15;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 6px;border-radius:999px;background:rgba(10,6,24,.28);border:1px solid rgba(255,255,255,.18);box-shadow:0 8px 20px rgba(0,0,0,.25);opacity:.45;transition:opacity .2s;';
         tiltBox.title = 'Vista del tablero';
-        var tiltLabel = el('span', '', '👁');
-        tiltLabel.style.cssText = 'font-size:13px;line-height:1;';
+        var tiltLabel = el('button', '', '👁');
+        tiltLabel.type = 'button';
+        tiltLabel.title = 'Mostrar u ocultar la palanca de vista';
+        tiltLabel.style.cssText = 'font-size:14px;line-height:1;background:none;border:0;cursor:pointer;padding:2px;';
         tiltBox.appendChild(tiltLabel);
+        tiltBox.addEventListener('pointerenter', function () { tiltBox.style.opacity = '1'; });
+        tiltBox.addEventListener('pointerleave', function () { tiltBox.style.opacity = '.45'; });
         var tiltLever = document.createElement('input');
         tiltLever.type = 'range';
         tiltLever.min = '-3'; tiltLever.max = '3'; tiltLever.step = '0.25';
@@ -22371,6 +22381,12 @@
           updateChessGL();
         });
         tiltBox.appendChild(tiltLever);
+        if (window.__chessLeverHidden) tiltLever.style.display = 'none';
+        tiltLabel.addEventListener('click', function () {
+          window.__chessLeverHidden = !window.__chessLeverHidden;
+          tiltLever.style.display = window.__chessLeverHidden ? 'none' : '';
+          tiltBox.style.opacity = window.__chessLeverHidden ? '.35' : '1';
+        });
         glContainer.appendChild(tiltBox);
         var winnerText = chessWinnerText();
         if (winnerText) {
